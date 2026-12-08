@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5573691931730438075
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6502146484362833984}
+  - component: {fileID: 1586237132019016192}
+  m_Layer: 0
+  m_Name: MarkerChatManagerPrefab
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6502146484362833984
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5573691931730438075}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.16904795, y: -0.028275866, z: 1.3345431}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1586237132019016192
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5573691931730438075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 919fccb3c8ccb6e4a934c5311b5ebd7c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_chatboxPrefab: {fileID: -3317658574167357917, guid: b3c593d354e840244afc5612e0a42810, type: 3}
+  m_llm:
+    ApiUrl: https://aihubmix.com/v1/responses
+    ApiKey: sk-dIPB0GwstzKElrDm76B39c52040640A99f41Bf7d78Db6bCd
+    Model: gemini-3.1-pro-preview
+    SystemPrompt: 'You are a professional fire safety training assistant. The user is
+      looking at a "{class}" on site through an MR headset. Answer the user''s questions
+      about this equipment in English, concisely and professionally.'
+    FirstMessage: 'Please introduce this equipment: what it is used for, what to check
+      during routine inspections, and how to use it in an emergency.'
+  m_panel:
+    Distance: 0.7
+    SideOffset: 0.35
+    VerticalOffset: -0.05
+    FadeDuration: 0.15
