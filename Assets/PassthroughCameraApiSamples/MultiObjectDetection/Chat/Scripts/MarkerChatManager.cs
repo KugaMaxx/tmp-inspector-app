@@ -167,10 +167,16 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         {
             var chatbox = Instantiate(m_chatboxPrefab);
             chatbox.name = $"Chatbox ({GetClassName(marker)})";
-            chatbox.SetLabel(GetClassName(marker));
             chatbox.SetCanvasGroup(0f, false, false, 0f);
 
             var session = new Session { Chatbox = chatbox };
+            chatbox.OnCloseRequested.AddListener(() =>
+            {
+                if (m_openMarker == marker)
+                {
+                    Close();
+                }
+            });
             chatbox.OnSendButtonClicked.AddListener(text =>
             {
                 if (!session.Busy && !string.IsNullOrWhiteSpace(text))

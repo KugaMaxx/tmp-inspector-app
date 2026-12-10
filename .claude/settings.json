@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "mcp__claude-vscode__getDiagnostics"
+      "mcp__claude-vscode__getDiagnostics",
+      "Bash(which py *)",
+      "Read(//c/Users/asus/AppData/Local/Programs/**)"
     ]
   }
 }

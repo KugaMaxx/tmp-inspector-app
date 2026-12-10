@@ -3,118 +3,141 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
 using System.Collections;
-using Oculus.Interaction;
 
 public class Chatbox : MonoBehaviour
 {
-    [SerializeField] private TMP_Text label;
-
     [Header("Chat Content")]
-    [SerializeField] private ScrollRect scrollRect;
-    [SerializeField] private ChatboxBubble chatboxBubble;
-    
-    [Header("Chat Input Field")]
-    [SerializeField] private TMP_InputField inputField;
-    [SerializeField] private Toggle inputSendButton;
+    [SerializeField] private ScrollRect m_scrollRect;
+    [SerializeField] private ChatboxBubble m_chatboxBubble;
 
-    [Header("Interaction")]
-    [SerializeField] private CanvasGroup canvasGroup;
-    [SerializeField] private RayInteractable rayInteractable;
-    [SerializeField] private PokeInteractable pokeInteractable;
+    [Header("Chat Input Field (required)")]
+    [SerializeField] private TMP_InputField m_inputField;
+    [SerializeField] private Toggle m_inputSendButton;
+
+    [Header("Visibility")]
+    [Tooltip("Required. Fades all UI under the canvas and blocks UI raycasts while hidden.")]
+    [SerializeField] private CanvasGroup m_canvasGroup;
+    [Tooltip("Objects deactivated once hidden (visuals, grab handles, canvas). " +
+             "Leave empty to use all direct children of this object. Never add this object itself.")]
+    [SerializeField] private GameObject[] m_hideTargets;
+    [Tooltip("Optional button that hides the panel (e.g. the top-right X).")]
+    [SerializeField] private Toggle m_closeButton;
+    [SerializeField, Min(0f)] private float m_closeFadeDuration = 0.15f;
 
     [Header("Events")]
     public UnityEvent<string> OnTextFieldEndEdit;
     public UnityEvent<string> OnSendButtonClicked;
+    public UnityEvent OnCloseRequested;
 
-    private Coroutine canvasCoroutine;
+    private Coroutine m_canvasCoroutine;
 
-    private TouchScreenKeyboard keyboard;
+    private TouchScreenKeyboard m_keyboard;
 
     // Live preview bubble that mirrors the input field while typing, before sending.
-    private ChatboxBubble userDraftBubble;
+    private ChatboxBubble m_userDraftBubble;
 
     // Bubble the LLM response is currently streaming into (null when idle).
-    private ChatboxBubble aiResponseBubble;
+    private ChatboxBubble m_aiResponseBubble;
 
     // Awake is called when the script instance is being loaded
     private void Awake()
     {
         // TMP won't open the keyboard automatically
-        inputField.readOnly = true;
-
-        inputField.onValueChanged.AddListener((text) =>
+        if (m_inputField != null)
         {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                inputSendButton.interactable = false;
-                inputSendButton.isOn = false;
-            }
-            else
-            {
-                inputSendButton.interactable = true;
-                inputSendButton.isOn = true;
-            }
+            m_inputField.readOnly = true;
 
-            UpdateUserDraftBubble(text);
-        });
+            m_inputField.onValueChanged.AddListener((text) =>
+            {
+                var hasText = !string.IsNullOrWhiteSpace(text);
+                m_inputSendButton.interactable = hasText;
+                m_inputSendButton.isOn = hasText;
+
+                UpdateUserDraftBubble(text);
+            });
+        }
     }
 
     private void OnEnable()
     {
-        inputField.onSelect.AddListener(HandleTextFieldSelected);
-        inputField.onEndEdit.AddListener(HandleTextFieldEndEdit);
-        inputSendButton.onValueChanged.AddListener(HandleSendButtonChanged);
+        if (m_inputField != null)
+        {
+            m_inputField.onSelect.AddListener(HandleTextFieldSelected);
+            m_inputField.onEndEdit.AddListener(HandleTextFieldEndEdit);
+        }
+
+        if (m_inputSendButton != null)
+        {
+            m_inputSendButton.onValueChanged.AddListener(HandleSendButtonChanged);
+        }
+
+        if (m_closeButton != null)
+        {
+            m_closeButton.onValueChanged.AddListener(HandleCloseButtonChanged);
+        }
     }
 
     private void OnDisable()
     {
-        inputField.onSelect.RemoveListener(HandleTextFieldSelected);
-        inputField.onEndEdit.RemoveListener(HandleTextFieldEndEdit);
-        inputSendButton.onValueChanged.RemoveListener(HandleSendButtonChanged);
+        if (m_inputField != null)
+        {
+            m_inputField.onSelect.RemoveListener(HandleTextFieldSelected);
+            m_inputField.onEndEdit.RemoveListener(HandleTextFieldEndEdit);
+        }
+
+        if (m_inputSendButton != null)
+        {
+            m_inputSendButton.onValueChanged.RemoveListener(HandleSendButtonChanged);
+        }
+
+        if (m_closeButton != null)
+        {
+            m_closeButton.onValueChanged.RemoveListener(HandleCloseButtonChanged);
+        }
     }
 
     private void Update()
     {
         PollKeyboard();
     }
-    
+
     private void PollKeyboard()
     {
-        if (keyboard == null)
+        if (m_keyboard == null)
         {
             return;
         }
 
         // Mirror the live keyboard buffer into the field while typing.
-        if (keyboard.status == TouchScreenKeyboard.Status.Visible)
+        if (m_keyboard.status == TouchScreenKeyboard.Status.Visible)
         {
-            inputField.text = keyboard.text;
+            m_inputField.text = m_keyboard.text;
             return;
         }
 
         // Keep whatever was typed.
-        if (keyboard.status == TouchScreenKeyboard.Status.Done)
+        if (m_keyboard.status == TouchScreenKeyboard.Status.Done)
         {
-            inputField.text = keyboard.text;
+            m_inputField.text = m_keyboard.text;
         }
 
-        keyboard = null;
+        m_keyboard = null;
     }
 
     #region Event Handlers
     private void HandleTextFieldSelected(string text)
     {
         // If the keyboard is already open, do not open a new one.
-        if (keyboard != null && keyboard.active)
+        if (m_keyboard != null && m_keyboard.active)
         {
             return;
         }
 
-        keyboard = TouchScreenKeyboard.Open(
-            inputField.text,
+        m_keyboard = TouchScreenKeyboard.Open(
+            m_inputField.text,
             TouchScreenKeyboardType.Default,
             autocorrection: false,
-            multiline: inputField.lineType != TMP_InputField.LineType.SingleLine,
+            multiline: m_inputField.lineType != TMP_InputField.LineType.SingleLine,
             secure: false,
             alert: false,
             textPlaceholder: "");
@@ -126,11 +149,24 @@ public class Chatbox : MonoBehaviour
         // ClearInputField();
     }
 
+    private void HandleCloseButtonChanged(bool isOn)
+    {
+        // UISet buttons are Toggles; reset so the next press fires again.
+        m_closeButton.SetIsOnWithoutNotify(false);
+
+        // Hide right away, even when no manager is listening.
+        ClearInputField();
+        SetCanvasGroup(0f, false, false, m_closeFadeDuration);
+
+        // Let a manager (e.g. MarkerChatManager) update its state.
+        OnCloseRequested?.Invoke();
+    }
+
     private void HandleSendButtonChanged(bool isOn)
     {
-        if (!isOn && !string.IsNullOrWhiteSpace(inputField.text))
+        if (!isOn && !string.IsNullOrWhiteSpace(m_inputField.text))
         {
-            string message = inputField.text;
+            string message = m_inputField.text;
 
             // Submit the live preview bubble as the final user message.
             SubmitUserDraftBubble(message);
@@ -151,21 +187,21 @@ public class Chatbox : MonoBehaviour
         if (string.IsNullOrWhiteSpace(text))
         {
             // Nothing typed (or field cleared): drop any existing draft.
-            if (userDraftBubble != null)
+            if (m_userDraftBubble != null)
             {
-                Destroy(userDraftBubble.gameObject);
-                userDraftBubble = null;
+                Destroy(m_userDraftBubble.gameObject);
+                m_userDraftBubble = null;
             }
             return;
         }
 
-        if (userDraftBubble == null)
+        if (m_userDraftBubble == null)
         {
-            userDraftBubble = AddBubble(ChatboxBubble.BubbleType.User, text);
+            m_userDraftBubble = AddBubble(ChatboxBubble.BubbleType.User, text);
         }
         else
         {
-            userDraftBubble.SetBubble(ChatboxBubble.BubbleType.User, text);
+            m_userDraftBubble.SetBubble(ChatboxBubble.BubbleType.User, text);
             ScrollToBottom();
         }
     }
@@ -173,9 +209,9 @@ public class Chatbox : MonoBehaviour
     // Freeze the current draft as the sent message; the LLM call happens after this.
     private void SubmitUserDraftBubble(string finalText)
     {
-        if (userDraftBubble != null)
+        if (m_userDraftBubble != null)
         {
-            userDraftBubble.SetBubble(ChatboxBubble.BubbleType.User, finalText);
+            m_userDraftBubble.SetBubble(ChatboxBubble.BubbleType.User, finalText);
         }
         else
         {
@@ -183,7 +219,7 @@ public class Chatbox : MonoBehaviour
         }
 
         // Release the reference so the next keystroke starts a fresh draft.
-        userDraftBubble = null;
+        m_userDraftBubble = null;
     }
     #endregion
 
@@ -191,22 +227,22 @@ public class Chatbox : MonoBehaviour
     // Spawn an empty AI bubble and start streaming into it.
     public void BeginAiResponse()
     {
-        aiResponseBubble = AddBubble(ChatboxBubble.BubbleType.AI, "");
+        m_aiResponseBubble = AddBubble(ChatboxBubble.BubbleType.AI, "");
     }
 
     // Append a streamed chunk to the current AI response bubble.
     public void AppendAiChunk(string chunk)
     {
-        if (aiResponseBubble != null)
+        if (m_aiResponseBubble != null)
         {
-            aiResponseBubble.AppendText(chunk);
+            m_aiResponseBubble.AppendText(chunk);
         }
     }
 
     // Finish the current AI response; the next BeginAiResponse starts a fresh bubble.
     public void EndAiResponse()
     {
-        aiResponseBubble = null;
+        m_aiResponseBubble = null;
     }
     #endregion
 
@@ -214,14 +250,14 @@ public class Chatbox : MonoBehaviour
     private ChatboxBubble AddBubble(ChatboxBubble.BubbleType bubbleType, string text)
     {
         // Validate components
-        if (scrollRect == null || chatboxBubble == null)
+        if (m_scrollRect == null || m_chatboxBubble == null)
         {
             Debug.LogWarning("[Chatbox] Cannot add bubble because Scroll Rect or Chatbox Bubble is not assigned.");
             return null;
         }
 
         // Instantiate a new ChatboxBubble
-        ChatboxBubble newChatboxBubble = Instantiate(chatboxBubble, scrollRect.content);
+        ChatboxBubble newChatboxBubble = Instantiate(m_chatboxBubble, m_scrollRect.content);
 
         // Set the bubble type and text
         newChatboxBubble.SetBubble(bubbleType, text);
@@ -233,82 +269,76 @@ public class Chatbox : MonoBehaviour
 
     public void ScrollToBottom()
     {
-        if (scrollRect != null)
+        if (m_scrollRect != null)
         {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(scrollRect.content);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(m_scrollRect.content);
             Canvas.ForceUpdateCanvases();
-            scrollRect.verticalNormalizedPosition = 0f;
+            m_scrollRect.verticalNormalizedPosition = 0f;
         }
     }
     #endregion
 
     public void ClearInputField()
     {
-        if (keyboard != null)
+        if (m_keyboard != null)
         {
-            keyboard.active = false;
-            keyboard = null;
+            m_keyboard.active = false;
+            m_keyboard = null;
         }
 
-        inputField.text = "";
-    }
-
-    public void SetLabel(string text)
-    {
-        if (label != null)
-        {
-            label.text = text;
-        }
+        m_inputField.text = "";
     }
 
     public void SetInputFieldInteractable(bool interactable)
     {
-        inputField.interactable = interactable;
-        inputSendButton.interactable = interactable;
+        m_inputField.interactable = interactable;
+        m_inputSendButton.interactable = interactable;
     }
 
     public bool IsInputFieldInteractable()
     {
-        return inputField.interactable;
+        return m_inputField.interactable;
     }
 
     public void SetCanvasGroup(float alpha, bool interactable, bool blocksRaycasts, float duration = 0f)
     {
-        if (canvasCoroutine != null)        
+        if (m_canvasCoroutine != null)
         {
-            StopCoroutine(canvasCoroutine);
+            StopCoroutine(m_canvasCoroutine);
         }
-        
-        canvasCoroutine = StartCoroutine(FadeCanvasGroupCoroutine(alpha, interactable, blocksRaycasts, duration));
+
+        m_canvasCoroutine = StartCoroutine(FadeCanvasGroupCoroutine(alpha, interactable, blocksRaycasts, duration));
     }
 
     public IEnumerator FadeCanvasGroupCoroutine(float alpha, bool interactable, bool blocksRaycasts, float duration)
     {
-        if (canvasGroup == null) yield break;
+        var hiding = !interactable;
 
-        float startAlpha = canvasGroup.alpha;
-        float elapsedTime = 0f;
+        if (!hiding)
+        {
+            SetChatboxActive(true);
+        }
+
+        var startAlpha = m_canvasGroup.alpha;
+        var elapsedTime = 0f;
 
         while (elapsedTime < duration)
         {
             elapsedTime += Time.deltaTime;
-            float newAlpha = Mathf.Lerp(startAlpha, alpha, elapsedTime / duration);
-            canvasGroup.alpha = newAlpha;
+            m_canvasGroup.alpha = Mathf.Lerp(startAlpha, alpha, elapsedTime / duration);
             yield return null;
         }
 
-        canvasGroup.alpha = alpha;
-        canvasGroup.interactable = interactable;
-        canvasGroup.blocksRaycasts = blocksRaycasts;
+        m_canvasGroup.alpha = alpha;
+        SetChatboxActive(false);
+    }
 
-        if (rayInteractable != null)
+    // Deactivate children instead of this object, so this script and its coroutines keep running.
+    private void SetChatboxActive(bool value)
+    {
+        foreach (Transform child in transform)
         {
-            rayInteractable.enabled = interactable;
-        }
-
-        if (pokeInteractable != null)
-        {
-            pokeInteractable.enabled = interactable;
+            child.gameObject.SetActive(value);
         }
     }
 }
