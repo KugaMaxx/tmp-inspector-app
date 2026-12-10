@@ -61,8 +61,10 @@ namespace PassthroughCameraSamples.MultiObjectDetection.Editor
             var indices2 = indices.Unsqueeze(-1).BroadcastTo(new[] { 4 });                      //shape=(N,4)
             var labelIDs = classIDs.Gather(0, indices);                                         //shape=(N)
             var coords = boxCoords.Gather(0, indices2);                                         //shape=(N,4)
+            var keptScores = scores.Gather(0, indices);                                         //shape=(N)
 
-            var modelFinal = graph.Compile(coords, labelIDs);
+            // Outputs: 0 = box coords, 1 = class IDs, 2 = confidence of each kept box
+            var modelFinal = graph.Compile(coords, labelIDs, keptScores);
 
             //Export the model to Sentis format
             ModelQuantizer.QuantizeWeights(QuantizationType.Uint8, ref modelFinal);

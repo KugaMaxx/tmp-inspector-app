@@ -6,6 +6,7 @@ using Meta.XR.Samples;
 using Unity.InferenceEngine;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace PassthroughCameraSamples.MultiObjectDetection
@@ -20,11 +21,22 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [Header("UI display references")]
         [SerializeField] private SentisObjectDetectedUiManager m_detectionCanvas;
         [SerializeField] private RawImage m_displayImage;
+
+        [Header("Box")]
+        [Tooltip("Sprite for the box outline, drawn as a 9-slice with the center left empty.")]
         [SerializeField] private Sprite m_boxTexture;
-        [SerializeField] private Color m_boxColor;
-        [SerializeField] private Font m_font;
-        [SerializeField] private Color m_fontColor;
-        [SerializeField] private int m_fontSize = 80;
+        [SerializeField, Range(0, 1), FormerlySerializedAs("m_boxAlpha")] private float m_boxBorderAlpha = 0.6f;
+
+        [Header("Label")]
+        [SerializeField, FormerlySerializedAs("m_font")] private Font m_labelFont;
+        [SerializeField, Min(1)] private int m_labelFontSize = 12;
+        [Tooltip("Sprite for the rectangle behind the label. Empty = plain rectangle. A sprite with borders is drawn as a 9-slice (e.g. rounded corners). Use a white sprite so the class color shows correctly.")]
+        [SerializeField] private Sprite m_labelTexture;
+        [SerializeField, Range(0, 1)] private float m_labelBackgroundAlpha = 0.85f;
+        [Tooltip("Brightness of the label background relative to the box color. Below 1 gives white text more contrast on yellow/cyan.")]
+        [SerializeField, Range(0, 1)] private float m_labelBackgroundBrightness = 0.8f;
+
+        private static readonly Vector2 s_labelPadding = new(8f, 4f);
         [Space(10)]
         public UnityEvent<int> OnObjectsDetected;
 
@@ -36,8 +48,18 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         public List<BoundingBox> BoxDrawn = new();
 
         private string[] m_labels;
-        private List<GameObject> m_boxPool = new();
+        private List<BoxVisual> m_boxPool = new();
         private Transform m_displayLocation;
+
+        // References to the parts of one drawn box, kept so DrawBox does not have to search children.
+        private class BoxVisual
+        {
+            public GameObject Root;
+            public Image Border;
+            public Image LabelBackground;
+            public RectTransform LabelBackgroundRect;
+            public Text Label;
+        }
 
         //bounding box data
         public struct BoundingBox
@@ -49,6 +71,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             public string Label;
             public Vector3? WorldPos;
             public string ClassName;
+            public float Probability;
         }
 
         #region Unity Functions
@@ -82,7 +105,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             m_detectionCanvas.CapturePosition();
         }
 
-        public void DrawUIBoxes(Tensor<float> output, Tensor<int> labelIDs, float imageWidth, float imageHeight, Pose cameraPose)
+        public void DrawUIBoxes(Tensor<float> output, Tensor<int> labelIDs, float imageWidth, float imageHeight, Pose cameraPose, Tensor<float> scores = null)
         {
             // Updte canvas position
             m_detectionCanvas.UpdatePosition();
@@ -114,7 +137,10 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 var centerY = displayHeight * (normalizedCenterY - 0.5f);
 
                 // Get object class name
-                var classname = m_labels[labelIDs[n]].Replace(" ", "_");
+                var classname = m_labels[labelIDs[n]].Trim();
+
+                // Get detection confidence (only if the model outputs scores)
+                var probability = scores != null && n < scores.shape[0] ? scores[n] : -1f;
 
                 // Get the 3D marker world position using Depth Raycast
                 var ray = m_cameraAccess.ViewportPointToRay(new Vector2(normalizedCenterX, 1.0f - normalizedCenterY), cameraPose);
@@ -128,15 +154,18 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     ClassName = classname,
                     Width = output[n, 2] * (displayWidth / imageWidth),
                     Height = output[n, 3] * (displayHeight / imageHeight),
-                    Label = $"Id: {n} Class: {classname} Center (px): {(int)centerX},{(int)centerY} Center (%): {normalizedCenterX:0.00},{normalizedCenterY:0.00}",
+                    Label = probability >= 0f
+                        ? $"Id: {n} | Class: {classname} | Prob: {probability:0.00}"
+                        : $"Id: {n} | Class: {classname}",
                     WorldPos = worldPos,
+                    Probability = probability,
                 };
 
                 // Add to the list of boxes
                 BoxDrawn.Add(box);
 
-                // Draw 2D box
-                DrawBox(box, n);
+                // Draw 2D box, colored by class
+                DrawBox(box, n, GetClassColor(labelIDs[n]));
             }
 
             OnBoxesUpdated?.Invoke();
@@ -146,78 +175,108 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         {
             foreach (var box in m_boxPool)
             {
-                box?.SetActive(false);
+                if (box.Root != null)
+                {
+                    box.Root.SetActive(false);
+                }
             }
             BoxDrawn.Clear();
         }
 
-        private void DrawBox(BoundingBox box, int id)
+        private Color GetClassColor(int classId)
         {
-            //Create the bounding box graphic or get from pool
-            GameObject panel;
-            if (id < m_boxPool.Count)
-            {
-                panel = m_boxPool[id];
-                if (panel == null)
-                {
-                    panel = CreateNewBox(m_boxColor);
-                }
-                else
-                {
-                    panel.SetActive(true);
-                }
-            }
-            else
-            {
-                panel = CreateNewBox(m_boxColor);
-            }
-            //Set box position
-            panel.transform.localPosition = new Vector3(box.CenterX, -box.CenterY, box.WorldPos.HasValue ? box.WorldPos.Value.z : 0.0f);
-            //Set box rotation
-            panel.transform.rotation = Quaternion.LookRotation(panel.transform.position - m_detectionCanvas.GetCapturedCameraPosition());
-            //Set box size
-            var rt = panel.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(box.Width, box.Height);
-            //Set label text
-            var label = panel.GetComponentInChildren<Text>();
-            label.text = box.Label;
-            label.fontSize = 12;
+            var hue = classId * 0.618034f % 1f;
+            return Color.HSVToRGB(hue, 0.85f, 1f);
         }
 
-        private GameObject CreateNewBox(Color color)
+        private static Color WithAlpha(Color color, float alpha)
         {
-            //Create the box and set image
-            var panel = new GameObject("ObjectBox");
-            _ = panel.AddComponent<CanvasRenderer>();
-            var img = panel.AddComponent<Image>();
-            img.color = color;
-            img.sprite = m_boxTexture;
-            img.type = Image.Type.Sliced;
-            img.fillCenter = false;
-            img.raycastTarget = false;
-            panel.transform.SetParent(m_displayLocation, false);
+            color.a = alpha;
+            return color;
+        }
 
-            //Create the label
+        private void DrawBox(BoundingBox box, int id, Color color)
+        {
+            // Get the box from the pool, or create it
+            while (m_boxPool.Count <= id)
+            {
+                m_boxPool.Add(null);
+            }
+            var visual = m_boxPool[id];
+            if (visual == null || visual.Root == null)
+            {
+                visual = CreateNewBox();
+                m_boxPool[id] = visual;
+            }
+            visual.Root.SetActive(true);
+
+            // Set box position, rotation and size
+            var root = visual.Root.transform;
+            root.localPosition = new Vector3(box.CenterX, -box.CenterY, box.WorldPos.HasValue ? box.WorldPos.Value.z : 0.0f);
+            root.rotation = Quaternion.LookRotation(root.position - m_detectionCanvas.GetCapturedCameraPosition());
+            ((RectTransform)root).sizeDelta = new Vector2(box.Width, box.Height);
+
+            // Set box colors. Set every time: pooled boxes are reused for different classes
+            visual.Border.color = WithAlpha(color, m_boxBorderAlpha);
+
+            // Set label text and font size (font size must be set before measuring the text)
+            visual.Label.text = box.Label;
+            visual.Label.fontSize = m_labelFontSize;
+
+            // Set label background color, and fit its size to the text
+            visual.LabelBackground.color = WithAlpha(color * m_labelBackgroundBrightness, m_labelBackgroundAlpha);
+            visual.LabelBackgroundRect.sizeDelta = new Vector2(
+                visual.Label.preferredWidth + 2 * s_labelPadding.x,
+                visual.Label.preferredHeight + 2 * s_labelPadding.y);
+        }
+
+        private BoxVisual CreateNewBox()
+        {
+            // Create the box: its own Image is the outline (9-slice, center not drawn)
+            var visual = new BoxVisual { Root = new GameObject("ObjectBox") };
+            visual.Border = AddImage(visual.Root, m_boxTexture);
+            visual.Border.type = Image.Type.Sliced;
+            visual.Border.fillCenter = true;
+            visual.Root.transform.SetParent(m_displayLocation, false);
+
+            // Create the label background, anchored to the box's top-left corner
+            var background = new GameObject("LabelBackground");
+            background.transform.SetParent(visual.Root.transform, false);
+            visual.LabelBackground = AddImage(background, m_labelTexture);
+            visual.LabelBackgroundRect = background.GetComponent<RectTransform>();
+            visual.LabelBackgroundRect.anchorMin = new Vector2(0, 1);
+            visual.LabelBackgroundRect.anchorMax = new Vector2(0, 1);
+            visual.LabelBackgroundRect.pivot = new Vector2(0, 0);
+            visual.LabelBackgroundRect.anchoredPosition = Vector2.zero;
+
+            // Create the label inside the background, with padding
             var text = new GameObject("ObjectLabel");
             _ = text.AddComponent<CanvasRenderer>();
-            text.transform.SetParent(panel.transform, false);
-            var txt = text.AddComponent<Text>();
-            txt.font = m_font;
-            txt.color = m_fontColor;
-            txt.fontSize = m_fontSize;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.raycastTarget = false;
+            text.transform.SetParent(background.transform, false);
+            visual.Label = text.AddComponent<Text>();
+            visual.Label.font = m_labelFont;
+            visual.Label.color = Color.white;
+            visual.Label.alignment = TextAnchor.MiddleLeft;
+            visual.Label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            visual.Label.verticalOverflow = VerticalWrapMode.Overflow;
+            visual.Label.raycastTarget = false;
+            var textRt = text.GetComponent<RectTransform>();
+            textRt.anchorMin = Vector2.zero;
+            textRt.anchorMax = Vector2.one;
+            textRt.offsetMin = s_labelPadding;
+            textRt.offsetMax = -s_labelPadding;
 
-            var rt2 = text.GetComponent<RectTransform>();
-            rt2.offsetMin = new Vector2(20, rt2.offsetMin.y);
-            rt2.offsetMax = new Vector2(0, rt2.offsetMax.y);
-            rt2.offsetMin = new Vector2(rt2.offsetMin.x, 0);
-            rt2.offsetMax = new Vector2(rt2.offsetMax.x, 30);
-            rt2.anchorMin = new Vector2(0, 0);
-            rt2.anchorMax = new Vector2(1, 1);
+            return visual;
+        }
 
-            m_boxPool.Add(panel);
-            return panel;
+        private static Image AddImage(GameObject go, Sprite sprite)
+        {
+            _ = go.AddComponent<CanvasRenderer>();
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.type = sprite != null && sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            img.raycastTarget = false;
+            return img;
         }
         #endregion
     }

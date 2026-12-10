@@ -38,6 +38,8 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private Tensor<int> m_labelIDs;
         private Tensor<float> m_pullOutput;
         private Tensor<int> m_pullLabelIDs;
+        private Tensor<float> m_scores;
+        private Tensor<float> m_pullScores;
         private bool m_isWaiting = false;
         private Pose m_imageCameraPose;
 
@@ -98,13 +100,15 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         #region Inference Functions
         private void LoadModel()
         {
-            //Load model
+            // Load model
             var model = ModelLoader.Load(m_sentisModel);
             Debug.Log($"Sentis layers: {model.layers.Count}");
             Debug.Log($"Sentis model loaded correctly with iouThreshold: {m_iouThreshold} and scoreThreshold: {m_scoreThreshold}");
-            //Create engine to run model
+
+            // Create engine to run model
             m_engine = new Worker(model, m_backend);
-            //Run a inference with a empty image to load the model in the memory and not pause the main thread.
+
+            // Run a inference with a empty image to load the model in the memory and not pause the main thread.
             Texture m_loadingTexture = new Texture2D(m_inputSize.x, m_inputSize.y, TextureFormat.RGBA32, false);
             var textureTransform = new TextureTransform().SetDimensions(m_loadingTexture.width, m_loadingTexture.height, 3);
             m_input = new Tensor<float>(new TensorShape(1, 3, m_inputSize.x, m_inputSize.y));
@@ -220,7 +224,8 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                             if (m_labelIDs.shape[0] > 0)
                             {
                                 Debug.Log("Sentis: m_labelIDs ready");
-                                m_download_state = 3;
+                                // Read scores next
+                                m_download_state = 6;
                             }
                             else
                             {
@@ -231,7 +236,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     }
                     break;
                 case 3:
-                    m_uiInference.DrawUIBoxes(m_output, m_labelIDs, m_inputSize.x, m_inputSize.y, m_imageCameraPose);
+                    m_uiInference.DrawUIBoxes(m_output, m_labelIDs, m_inputSize.x, m_inputSize.y, m_imageCameraPose, m_scores);
                     m_download_state = 5;
                     break;
                 case 4:
@@ -243,6 +248,29 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     m_started = false;
                     m_output?.Dispose();
                     m_labelIDs?.Dispose();
+                    m_scores?.Dispose();
+                    m_scores = null;
+                    break;
+                case 6:
+                    if (!m_isWaiting)
+                    {
+                        m_pullScores = m_engine.PeekOutput(2) as Tensor<float>;
+                        if (m_pullScores?.dataOnBackend != null)
+                        {
+                            m_pullScores.ReadbackRequest();
+                            m_isWaiting = true;
+                        }
+                        else
+                        {
+                            m_download_state = 3;
+                        }
+                    }
+                    else if (m_pullScores.IsReadbackRequestDone())
+                    {
+                        m_scores = m_pullScores.ReadbackAndClone();
+                        m_isWaiting = false;
+                        m_download_state = 3;
+                    }
                     break;
             }
         }
