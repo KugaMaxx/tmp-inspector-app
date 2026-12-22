@@ -1845,6 +1845,14 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 414118335774709035, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.144428
+      objectReference: {fileID: 0}
+    - target: {fileID: 414118335774709035, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: 0.03901261
+      objectReference: {fileID: 0}
     - target: {fileID: 420039004776880524, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -2157,6 +2165,14 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: -73.0004
       objectReference: {fileID: 0}
+    - target: {fileID: 1336053193753991058, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.144428
+      objectReference: {fileID: 0}
+    - target: {fileID: 1336053193753991058, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: 0.03901261
+      objectReference: {fileID: 0}
     - target: {fileID: 1362270785706072139, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -2440,6 +2456,14 @@ PrefabInstance:
     - target: {fileID: 1754294445750661779, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1760864925678372272, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.1160254
+      objectReference: {fileID: 0}
+    - target: {fileID: 1760864925678372272, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: -0.066987455
       objectReference: {fileID: 0}
     - target: {fileID: 1791096873099599592, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchorMax.y
@@ -3284,6 +3308,14 @@ PrefabInstance:
     - target: {fileID: 3516867814419659190, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3530672133489988490, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.1160254
+      objectReference: {fileID: 0}
+    - target: {fileID: 3530672133489988490, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: -0.066987455
       objectReference: {fileID: 0}
     - target: {fileID: 3550058218782045180, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchorMax.y
@@ -4196,6 +4228,14 @@ PrefabInstance:
     - target: {fileID: 5401003777760558580, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5422081375175618996, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.0876228
+      objectReference: {fileID: 0}
+    - target: {fileID: 5422081375175618996, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: -0.17298746
       objectReference: {fileID: 0}
     - target: {fileID: 5424043953466147983, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_SizeDelta.y
@@ -5924,6 +5964,14 @@ PrefabInstance:
     - target: {fileID: 9071919131294468227, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9151228557084283492, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.y
+      value: 1.0876228
+      objectReference: {fileID: 0}
+    - target: {fileID: 9151228557084283492, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
+      propertyPath: m_TranslationOffset.z
+      value: -0.17298746
       objectReference: {fileID: 0}
     - target: {fileID: 9160351625221166816, guid: ffe7fc5690d893445902e95a18fd4d34, type: 3}
       propertyPath: m_AnchorMax.y
