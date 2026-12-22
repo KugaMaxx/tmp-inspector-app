@@ -2,71 +2,69 @@ using System.Collections.Generic;
 
 public class ChatRequestBuilder
 {
-    private readonly ChatRequest request;
+    private readonly ChatRequest m_request;
 
     public ChatRequestBuilder(string model)
     {
-        request = new ChatRequest
+        m_request = new ChatRequest
         {
             model = model,
             input = new List<ChatRequestInput>()
         };
     }
 
-    public ChatRequest GetRequest() => request;
+    public ChatRequest GetRequest() => m_request;
 
-    public ChatRequestBuilder AddText(string role, string content)
+    public ChatRequestBuilder AddMessage(string role, string text, IReadOnlyList<string> imageUrls = null)
     {
-        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(content))
+        if (string.IsNullOrWhiteSpace(role))
         {
             return this;
         }
 
-        string contentType = role == "assistant" ? "output_text" : "input_text";
+        var content = new List<ChatRequestContent>();
 
-        ChatRequestInput message = new ChatRequestInput
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            type = "message",
-            role = role,
-            content = new List<ChatRequestContent>
+            content.Add(new ChatRequestContent
             {
-                new ChatRequestContent
+                type = role == "assistant" ? "output_text" : "input_text",
+                text = text
+            });
+        }
+
+        if (imageUrls != null)
+        {
+            foreach (var imageUrl in imageUrls)
+            {
+                if (string.IsNullOrWhiteSpace(imageUrl))
                 {
-                    type = contentType,
-                    text = content
+                    continue;
                 }
-            }
-        };
 
-        request.input.Add(message);
-        return this;
-    }
-
-    public ChatRequestBuilder AddImage(string role, string imageUrl)
-    {
-        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(imageUrl))
-        {
-            return this;
-        }
-
-        ChatRequestInput message = new ChatRequestInput
-        {
-            type = "message",
-            role = role,
-            content = new List<ChatRequestContent>
-            {
-                new ChatRequestContent
+                content.Add(new ChatRequestContent
                 {
                     type = "input_image",
                     image_url = imageUrl
-                }
+                });
             }
-        };
+        }
 
-        request.input.Add(message);
+        if (content.Count == 0)
+        {
+            return this;
+        }
+
+        m_request.input.Add(new ChatRequestInput
+        {
+            type = "message",
+            role = role,
+            content = content
+        });
+
         return this;
     }
-    
+
     public ChatRequestBuilder ConfigureTools(
         bool thinking,
         bool webSearch,
@@ -74,8 +72,8 @@ public class ChatRequestBuilder
         List<string> vectorStoreIds)
     {
         List<ChatRequestTool> tools = new List<ChatRequestTool>();
-                       
-        request.reasoning = thinking ? new ChatRequestReasoning { effort = "medium" } : null;
+
+        m_request.reasoning = thinking ? new ChatRequestReasoning { effort = "medium" } : null;
 
         if (webSearch)
         {
@@ -94,7 +92,7 @@ public class ChatRequestBuilder
             });
         }
 
-        request.tools = tools.Count > 0 ? tools : null;
+        m_request.tools = tools.Count > 0 ? tools : null;
 
         return this;
     }

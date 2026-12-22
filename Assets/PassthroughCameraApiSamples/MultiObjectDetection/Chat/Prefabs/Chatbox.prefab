@@ -12511,7 +12511,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ae11ba53376cd9147999917078cb1fc7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_contentScrollRect: {fileID: 0}
+  m_contentScrollRect: {fileID: 3226858480816608072}
   m_chatboxBubble: {fileID: 1865237427070436360, guid: 3c28fa88ac927444bbbca3e3bd8d5ecf, type: 3}
   m_inputField: {fileID: 7362352597504072436}
   m_inputSendButton: {fileID: 7999334327337999784}

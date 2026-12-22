@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -37,6 +38,12 @@ public class Chatbox : MonoBehaviour
     public UnityEvent<string> OnSendButtonClicked;
     public UnityEvent OnCloseRequested;
 
+    /// <summary>
+    /// Raised when the user sends a message, with the image textures that were submitted alongside it
+    /// (the copies now shown in the chat history). Empty when no attachments were sent.
+    /// </summary>
+    public event Action<string, IReadOnlyList<Texture2D>> OnMessageSubmitted;
+
     private Coroutine m_canvasCoroutine;
 
     private TouchScreenKeyboard m_keyboard;
@@ -47,8 +54,9 @@ public class Chatbox : MonoBehaviour
     // Bubble the LLM response is currently streaming into (null when idle).
     private ChatboxBubble m_aiResponseBubble;
 
-    // Images waiting to be sent, one per marker. The marker owns the texture.
-    private readonly Dictionary<DetectionSpawnMarker, ChatboxImage> m_attachments = new();
+    // Textures submitted with the current message (history copies). Filled by SubmitAttachments,
+    // published via OnMessageSubmitted, then cleared.
+    private readonly List<Texture2D> m_attachmentImages = new();
 
     // Awake is called when the script instance is being loaded
     private void Awake()
@@ -88,7 +96,6 @@ public class Chatbox : MonoBehaviour
         }
 
         DetectionSpawnMarker.Clicked += HandleMarkerClicked;
-        DetectionSpawnMarker.Destroyed += HandleMarkerDestroyed;
     }
 
     private void OnDisable()
@@ -110,7 +117,6 @@ public class Chatbox : MonoBehaviour
         }
 
         DetectionSpawnMarker.Clicked -= HandleMarkerClicked;
-        DetectionSpawnMarker.Destroyed -= HandleMarkerDestroyed;
     }
 
     private void Update()
@@ -203,6 +209,8 @@ public class Chatbox : MonoBehaviour
 
             // Notify any listeners that the user has sent a message.
             OnSendButtonClicked?.Invoke(message);
+            OnMessageSubmitted?.Invoke(message, m_attachmentImages);
+            m_attachmentImages.Clear();
 
             // Clear the input field and close the keyboard.
             ClearInputField();
@@ -287,7 +295,7 @@ public class Chatbox : MonoBehaviour
     #region Attachments
     private void HandleMarkerClicked(DetectionSpawnMarker marker)
     {
-        if (marker == null || m_attachments.ContainsKey(marker))
+        if (marker == null)
         {
             return;
         }
@@ -308,46 +316,24 @@ public class Chatbox : MonoBehaviour
         image.SetImage(marker.Snapshot, marker.GetYoloClassName());
         image.SetRemovable(true);
         image.Clicked += HandleAttachmentClicked;
-        m_attachments.Add(marker, image);
 
         // Show the newest attachment (at the right end)
         LayoutRebuilder.ForceRebuildLayoutImmediate(m_attachmentScrollRect.content);
         m_attachmentScrollRect.horizontalNormalizedPosition = 1f;
     }
 
-    // The attachment holds its own copy of the image, so it stays in the tray.
-    // Only forget the marker, so a destroyed marker can't block or duplicate anything.
-    private void HandleMarkerDestroyed(DetectionSpawnMarker marker)
-    {
-        if (marker != null)
-        {
-            _ = m_attachments.Remove(marker);
-        }
-    }
-
-    // Pressing an attachment removes it from the tray; its marker can then be added again.
+    // Pressing an attachment removes it from the tray.
     private void HandleAttachmentClicked(ChatboxImage image)
     {
-        RemoveAttachmentEntry(image);
         image.Clicked -= HandleAttachmentClicked;
         Destroy(image.gameObject);
     }
 
-    private void RemoveAttachmentEntry(ChatboxImage image)
-    {
-        foreach (var pair in m_attachments)
-        {
-            if (pair.Value == image)
-            {
-                _ = m_attachments.Remove(pair.Key);
-                return;
-            }
-        }
-    }
-
     // Move every attachment from the tray into the chat history, in tray order, then empty the tray.
+    // Records the history copies' textures in m_attachmentImages (valid after the tray images are destroyed).
     private void SubmitAttachments()
     {
+        m_attachmentImages.Clear();
         if (m_attachmentScrollRect == null)
         {
             return;
@@ -367,14 +353,16 @@ public class Chatbox : MonoBehaviour
         {
             if (image.Texture != null)
             {
-                _ = AddImageBubble(ChatboxBubble.BubbleType.User, image.Texture, image.Label);
+                var bubble = AddImageBubble(ChatboxBubble.BubbleType.User, image.Texture, image.Label);
+                if (bubble != null && bubble.Texture != null)
+                {
+                    m_attachmentImages.Add(bubble.Texture);
+                }
             }
 
             image.Clicked -= HandleAttachmentClicked;
             Destroy(image.gameObject);
         }
-
-        m_attachments.Clear();
     }
     #endregion
 

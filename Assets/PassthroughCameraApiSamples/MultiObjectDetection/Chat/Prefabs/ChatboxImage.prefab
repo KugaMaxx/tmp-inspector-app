@@ -749,8 +749,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_image: {fileID: 365009612483054543}
   m_label: {fileID: 6454634035808976204}
-  m_toggle: {fileID: 6705262112095271069}
-  m_layoutGroup: {fileID: 5662493562722212521}
+  m_deleteToggle: {fileID: 6705262112095271069}
+  m_imageLayoutGroup: {fileID: 5662493562722212521}
 --- !u!114 &6705262112095271069
 MonoBehaviour:
   m_ObjectHideFlags: 0

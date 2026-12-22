@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -18,6 +19,9 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [SerializeField] private string m_apiKey = "";
 
         [SerializeField] private string m_model = "gemini-3.1-pro-preview";
+
+        [Tooltip("JPEG quality (1-100) for images sent to the model. Lower = smaller request.")]
+        [SerializeField, Range(1, 100)] private int m_jpegQuality = 80;
 
         [Tooltip("System prompt sent at the start of the conversation.")]
         [TextArea(3, 8)]
@@ -44,29 +48,69 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             }
 
             m_session ??= new Session { Chatbox = m_chatbox };
-            m_chatbox.OnSendButtonClicked.AddListener(HandleUserMessage);
+            m_chatbox.OnMessageSubmitted += HandleUserMessage;
         }
 
         private void OnDisable()
         {
             if (m_chatbox != null)
             {
-                m_chatbox.OnSendButtonClicked.RemoveListener(HandleUserMessage);
+                m_chatbox.OnMessageSubmitted -= HandleUserMessage;
             }
         }
         #endregion
 
         #region LLM
-        private void HandleUserMessage(string text)
+        private void HandleUserMessage(string text, IReadOnlyList<Texture2D> images)
         {
             if (m_session == null || m_session.Busy || string.IsNullOrWhiteSpace(text))
             {
                 return;
             }
-            _ = StartCoroutine(SendCoroutine(m_session, text));
+
+            // Encode now, while the textures are guaranteed to be alive (the history keeps them,
+            // but the user could clear it later). Encoding is synchronous but the crops are small.
+            var imageUrls = new List<string>();
+            if (images != null)
+            {
+                foreach (var image in images)
+                {
+                    var url = ToDataUrl(image);
+                    if (url != null)
+                    {
+                        imageUrls.Add(url);
+                    }
+                }
+            }
+
+            _ = StartCoroutine(SendCoroutine(m_session, text, imageUrls));
         }
 
-        private IEnumerator SendCoroutine(Session session, string userMessage)
+        // Encodes a texture as a JPEG base64 data URL, the format the API accepts in place of an http URL.
+        private string ToDataUrl(Texture2D texture)
+        {
+            if (texture == null)
+            {
+                return null;
+            }
+
+            if (!texture.isReadable)
+            {
+                Debug.LogWarning($"[MarkerChat] Image '{texture.name}' has no CPU data and can't be encoded, skipped.");
+                return null;
+            }
+
+            var jpg = texture.EncodeToJPG(m_jpegQuality);
+            if (jpg == null || jpg.Length == 0)
+            {
+                Debug.LogWarning($"[MarkerChat] Failed to encode image '{texture.name}', skipped.");
+                return null;
+            }
+
+            return "data:image/jpeg;base64," + Convert.ToBase64String(jpg);
+        }
+
+        private IEnumerator SendCoroutine(Session session, string userMessage, IReadOnlyList<string> imageUrls)
         {
             session.Busy = true;
             var chatbox = session.Chatbox;
@@ -83,9 +127,9 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             if (session.Request == null)
             {
                 session.Request = new ChatRequestBuilder(m_model);
-                _ = session.Request.AddText("system", m_systemPrompt);
+                _ = session.Request.AddMessage("system", m_systemPrompt);
             }
-            _ = session.Request.AddText("user", userMessage);
+            _ = session.Request.AddMessage("user", userMessage, imageUrls);
 
             var reply = new StringBuilder();
             string error = null;
@@ -121,7 +165,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             }
             else
             {
-                _ = session.Request.AddText("assistant", reply.ToString());
+                _ = session.Request.AddMessage("assistant", reply.ToString());
             }
 
             Finish(session);
