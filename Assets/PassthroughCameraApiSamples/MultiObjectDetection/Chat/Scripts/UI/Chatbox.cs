@@ -6,6 +6,7 @@ using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using System.Collections;
 using System.Collections.Generic;
+using Oculus.Interaction;
 using PassthroughCameraSamples.MultiObjectDetection;
 
 public class Chatbox : MonoBehaviour
@@ -36,7 +37,8 @@ public class Chatbox : MonoBehaviour
     [Header("Controls")]
     [Tooltip("Toggles the panel: hides it when shown, shows it just above the left hand / controller when hidden.")]
     [SerializeField] private OVRInput.RawButton m_toggleButton = OVRInput.RawButton.Start;
-    [Tooltip("World-space offset from the left hand / controller where the panel appears when shown with the toggle button.")]
+    [Tooltip("Offset from the left hand / controller, in the hand / controller's local space, where the panel appears. " +
+             "Local space keeps the distance to the panel constant when the hand rotates.")]
     [SerializeField] private Vector3 m_showOffset = new(0f, 0.15f, 0f);
 
     [Header("Events")]
@@ -61,6 +63,10 @@ public class Chatbox : MonoBehaviour
     private Quaternion m_initialWorldRotation = Quaternion.identity;
     // Camera rig used to find the left hand / controller pose when showing the panel.
     private OVRCameraRig m_cameraRig;
+    // While true the panel tracks the left hand / controller; cleared by Hide(), ShowAt() or when it is grabbed.
+    private bool m_followLeftHand;
+    // Grabbables on this object (panel move / scale / rotate handles); any of them selecting means "grabbed".
+    private Grabbable[] m_grabbables;
 
     private TouchScreenKeyboard m_keyboard;
 
@@ -147,6 +153,27 @@ public class Chatbox : MonoBehaviour
         if (OVRInput.GetUp(m_toggleButton))
         {
             ToggleVisibility();
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsVisible || !m_followLeftHand)
+        {
+            return;
+        }
+
+        // Grabbing the panel (move, scale or rotate handle) stops the follow: it stays where the user puts it.
+        if (IsGrabbed())
+        {
+            m_followLeftHand = false;
+            return;
+        }
+
+        // Follow the hand / controller in world space; run in LateUpdate so the hand anchors are up to date.
+        if (TryGetLeftHandPose(out var position, out var rotation))
+        {
+            transform.SetPositionAndRotation(position, rotation);
         }
     }
 
@@ -242,50 +269,52 @@ public class Chatbox : MonoBehaviour
 
     #region Visibility Toggle
     /// <summary>
-    /// Toggle button handler: hides the panel when it is shown, or shows it above the current pose of
-    /// the left hand / controller when it is hidden.
+    /// Toggle button handler: hides the panel when it is shown, or shows it above the left hand when it is hidden.
     /// </summary>
     private void ToggleVisibility()
     {
         if (IsVisible)
         {
             Hide();
-            return;
         }
-
-        // Capture the pose now and place the panel there in world space: it is not parented to the hand,
-        // so it stays where it was put when the hand moves afterwards.
-        var position = transform.position;
-        var rotation = m_initialWorldRotation;
-
-        if (m_cameraRig == null)
+        else
         {
-            m_cameraRig = FindFirstObjectByType<OVRCameraRig>();
+            Show();
         }
-        if (m_cameraRig != null)
+    }
+
+    /// <summary>
+    /// Show the panel above the current pose of the left hand / controller.
+    /// It keeps following the hand until it is grabbed (or hidden).
+    /// </summary>
+    public void Show()
+    {
+        if (TryGetLeftHandPose(out var position, out var rotation))
         {
-            // leftHandAnchor follows the left hand when hand tracking is active and falls back to the left controller.
-            var leftHand = m_cameraRig.leftHandAnchor;
-            if (leftHand != null)
-            {
-                position = leftHand.position + m_showOffset;
-            }
-
-            // Keep the authored reading tilt but turn the panel to face the user, so it is readable from any direction.
-            var head = m_cameraRig.centerEyeAnchor;
-            if (head != null)
-            {
-                rotation = Quaternion.Euler(0f, head.eulerAngles.y, 0f) * m_initialWorldRotation;
-            }
+            ShowAt(position, rotation);
+        }
+        else
+        {
+            ShowAt(transform.position, transform.rotation);
         }
 
-        ShowAt(position, rotation);
+        m_followLeftHand = true;
+    }
+
+    /// <summary>Show the panel at a world position and rotation (static, it does not follow the hand).</summary>
+    public void ShowAt(Vector3 worldPosition, Quaternion worldRotation)
+    {
+        m_followLeftHand = false;
+        IsVisible = true;
+        transform.SetPositionAndRotation(worldPosition, worldRotation);
+        SetCanvasGroup(1f, true, true, m_closeFadeDuration);
     }
 
     /// <summary>Hide the panel (fade out, clear the input and release UI raycasts).</summary>
     public void Hide()
     {
         IsVisible = false;
+        m_followLeftHand = false;
         ClearInputField();
         SetCanvasGroup(0f, false, false, m_closeFadeDuration);
 
@@ -293,18 +322,49 @@ public class Chatbox : MonoBehaviour
         OnCloseRequested?.Invoke();
     }
 
-    /// <summary>Show the panel at its current world position and rotation.</summary>
-    public void Show()
+    // Current pose of the left hand (or controller when hand tracking is not active), a bit above it.
+    // The rotation follows the hand / controller orientation, keeping the panel's authored reading tilt.
+    private bool TryGetLeftHandPose(out Vector3 position, out Quaternion rotation)
     {
-        ShowAt(transform.position, transform.rotation);
+        position = transform.position;
+        rotation = m_initialWorldRotation;
+
+        if (m_cameraRig == null)
+        {
+            m_cameraRig = FindFirstObjectByType<OVRCameraRig>();
+        }
+        if (m_cameraRig == null || m_cameraRig.leftHandAnchor == null)
+        {
+            return false;
+        }
+
+        // leftHandAnchor follows the left hand when hand tracking is active and falls back to the left controller.
+        // The offset is applied in the hand / controller's local space so the panel keeps a constant distance
+        // to the hand whatever way the hand is rotated.
+        var leftHand = m_cameraRig.leftHandAnchor;
+        position = leftHand.position + leftHand.rotation * m_showOffset;
+        rotation = leftHand.rotation * m_initialWorldRotation;
+
+        return true;
     }
 
-    /// <summary>Show the panel at a world position and rotation.</summary>
-    public void ShowAt(Vector3 worldPosition, Quaternion worldRotation)
+    // True while any of the panel's Grabbables (move / scale / rotate) is being held.
+    private bool IsGrabbed()
     {
-        IsVisible = true;
-        transform.SetPositionAndRotation(worldPosition, worldRotation);
-        SetCanvasGroup(1f, true, true, m_closeFadeDuration);
+        if (m_grabbables == null)
+        {
+            m_grabbables = GetComponents<Grabbable>();
+        }
+
+        foreach (var grabbable in m_grabbables)
+        {
+            if (grabbable != null && grabbable.SelectingPointsCount > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
     #endregion
 
