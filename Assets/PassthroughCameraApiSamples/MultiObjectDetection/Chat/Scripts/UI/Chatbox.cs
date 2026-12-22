@@ -33,6 +33,12 @@ public class Chatbox : MonoBehaviour
     [SerializeField] private Toggle m_closeButton;
     [SerializeField, Min(0f)] private float m_closeFadeDuration = 0.15f;
 
+    [Header("Controls")]
+    [Tooltip("Toggles the panel: hides it when shown, shows it just above the left hand / controller when hidden.")]
+    [SerializeField] private OVRInput.RawButton m_toggleButton = OVRInput.RawButton.Start;
+    [Tooltip("World-space offset from the left hand / controller where the panel appears when shown with the toggle button.")]
+    [SerializeField] private Vector3 m_showOffset = new(0f, 0.15f, 0f);
+
     [Header("Events")]
     public UnityEvent<string> OnTextFieldEndEdit;
     public UnityEvent<string> OnSendButtonClicked;
@@ -45,6 +51,16 @@ public class Chatbox : MonoBehaviour
     public event Action<string, IReadOnlyList<Texture2D>> OnMessageSubmitted;
 
     private Coroutine m_canvasCoroutine;
+
+    /// <summary>
+    /// Controls whether the panel is shown or hidden.
+    /// </summary>
+    // Panel Visibility
+    public bool IsVisible { get; private set; } = false;
+    // Authored world rotation of the panel in the scene; reused when the panel is shown again.
+    private Quaternion m_initialWorldRotation = Quaternion.identity;
+    // Camera rig used to find the left hand / controller pose when showing the panel.
+    private OVRCameraRig m_cameraRig;
 
     private TouchScreenKeyboard m_keyboard;
 
@@ -61,6 +77,11 @@ public class Chatbox : MonoBehaviour
     // Awake is called when the script instance is being loaded
     private void Awake()
     {
+        if (!IsVisible)
+        {
+            Hide();
+        }
+
         // TMP won't open the keyboard automatically
         if (m_inputField != null)
         {
@@ -122,6 +143,11 @@ public class Chatbox : MonoBehaviour
     private void Update()
     {
         PollKeyboard();
+
+        if (OVRInput.GetUp(m_toggleButton))
+        {
+            ToggleVisibility();
+        }
     }
 
     private void PollKeyboard()
@@ -191,11 +217,7 @@ public class Chatbox : MonoBehaviour
         m_closeButton.SetIsOnWithoutNotify(false);
 
         // Hide right away, even when no manager is listening.
-        ClearInputField();
-        SetCanvasGroup(0f, false, false, m_closeFadeDuration);
-
-        // Let a manager (e.g. MarkerChatManager) update its state.
-        OnCloseRequested?.Invoke();
+        Hide();
     }
 
     private void HandleSendButtonChanged(bool isOn)
@@ -215,6 +237,74 @@ public class Chatbox : MonoBehaviour
             // Clear the input field and close the keyboard.
             ClearInputField();
         }
+    }
+    #endregion
+
+    #region Visibility Toggle
+    /// <summary>
+    /// Toggle button handler: hides the panel when it is shown, or shows it above the current pose of
+    /// the left hand / controller when it is hidden.
+    /// </summary>
+    private void ToggleVisibility()
+    {
+        if (IsVisible)
+        {
+            Hide();
+            return;
+        }
+
+        // Capture the pose now and place the panel there in world space: it is not parented to the hand,
+        // so it stays where it was put when the hand moves afterwards.
+        var position = transform.position;
+        var rotation = m_initialWorldRotation;
+
+        if (m_cameraRig == null)
+        {
+            m_cameraRig = FindFirstObjectByType<OVRCameraRig>();
+        }
+        if (m_cameraRig != null)
+        {
+            // leftHandAnchor follows the left hand when hand tracking is active and falls back to the left controller.
+            var leftHand = m_cameraRig.leftHandAnchor;
+            if (leftHand != null)
+            {
+                position = leftHand.position + m_showOffset;
+            }
+
+            // Keep the authored reading tilt but turn the panel to face the user, so it is readable from any direction.
+            var head = m_cameraRig.centerEyeAnchor;
+            if (head != null)
+            {
+                rotation = Quaternion.Euler(0f, head.eulerAngles.y, 0f) * m_initialWorldRotation;
+            }
+        }
+
+        ShowAt(position, rotation);
+    }
+
+    /// <summary>Hide the panel (fade out, clear the input and release UI raycasts).</summary>
+    public void Hide()
+    {
+        IsVisible = false;
+        ClearInputField();
+        SetCanvasGroup(0f, false, false, m_closeFadeDuration);
+
+        // Let a manager (e.g. MarkerChatManager) update its state.
+        OnCloseRequested?.Invoke();
+    }
+
+    /// <summary>Show the panel at its current world position and rotation.</summary>
+    public void Show()
+    {
+        ShowAt(transform.position, transform.rotation);
+    }
+
+    /// <summary>Show the panel at a world position and rotation.</summary>
+    public void ShowAt(Vector3 worldPosition, Quaternion worldRotation)
+    {
+        IsVisible = true;
+        transform.SetPositionAndRotation(worldPosition, worldRotation);
+        SetCanvasGroup(1f, true, true, m_closeFadeDuration);
     }
     #endregion
 
@@ -424,7 +514,10 @@ public class Chatbox : MonoBehaviour
             m_keyboard = null;
         }
 
-        m_inputField.text = "";
+        if (m_inputField != null)
+        {
+            m_inputField.text = "";
+        }
         DeselectInputField();
     }
 
@@ -469,12 +562,27 @@ public class Chatbox : MonoBehaviour
         }
 
         m_canvasGroup.alpha = alpha;
-        SetChatboxActive(false);
+        m_canvasGroup.interactable = interactable;
+        m_canvasGroup.blocksRaycasts = blocksRaycasts;
+        // Deactivate the children only once the fade-out has finished, so a shown panel stays visible.
+        SetChatboxActive(!hiding);
     }
 
     // Deactivate children instead of this object, so this script and its coroutines keep running.
     private void SetChatboxActive(bool value)
     {
+        if (m_hideTargets != null && m_hideTargets.Length > 0)
+        {
+            foreach (var target in m_hideTargets)
+            {
+                if (target != null && target != gameObject)
+                {
+                    target.SetActive(value);
+                }
+            }
+            return;
+        }
+
         foreach (Transform child in transform)
         {
             child.gameObject.SetActive(value);

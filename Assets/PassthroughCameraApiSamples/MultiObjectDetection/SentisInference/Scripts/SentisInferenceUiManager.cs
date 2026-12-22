@@ -22,6 +22,10 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [SerializeField] private SentisObjectDetectedUiManager m_detectionCanvas;
         [SerializeField] private RawImage m_displayImage;
 
+        [Header("Controls")]
+        [Tooltip("Toggles the detection boxes (and labels) on/off.")]
+        [SerializeField] private OVRInput.RawButton m_boxesVisibleButton = OVRInput.RawButton.Y;
+
         [Header("Box")]
         [Tooltip("Sprite for the box outline, drawn as a 9-slice with the center left empty.")]
         [SerializeField] private Sprite m_boxTexture;
@@ -50,6 +54,11 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private string[] m_labels;
         private List<BoxVisual> m_boxPool = new();
         private Transform m_displayLocation;
+
+        /// <summary>
+        /// True while the detection boxes and labels are drawn.
+        /// </summary>
+        public bool AreBoxesVisible { get; private set; } = true;
 
         // References to the parts of one drawn box, kept so DrawBox does not have to search children.
         private class BoxVisual
@@ -85,6 +94,14 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private void Start()
         {
             m_displayLocation = m_displayImage.transform;
+        }
+
+        private void Update()
+        {
+            if (OVRInput.GetUp(m_boxesVisibleButton))
+            {
+                SetBoxesVisible(!AreBoxesVisible);
+            }
         }
 
         private void OnDestroy()
@@ -228,6 +245,23 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             OnBoxesUpdated?.Invoke();
         }
 
+        /// <summary>
+        /// Show or hide the detection boxes and labels without stopping inference.
+        /// Pool slot i belongs to BoxDrawn[i] of the last processed frame.
+        /// </summary>
+        public void SetBoxesVisible(bool visible)
+        {
+            AreBoxesVisible = visible;
+            for (var i = 0; i < m_boxPool.Count; i++)
+            {
+                var box = m_boxPool[i];
+                if (box?.Root != null)
+                {
+                    box.Root.SetActive(visible && i < BoxDrawn.Count);
+                }
+            }
+        }
+
         private void ClearAnnotations()
         {
             foreach (var box in m_boxPool)
@@ -265,7 +299,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 visual = CreateNewBox();
                 m_boxPool[id] = visual;
             }
-            visual.Root.SetActive(true);
+            visual.Root.SetActive(AreBoxesVisible);
 
             // Set box position, rotation and size
             var root = visual.Root.transform;

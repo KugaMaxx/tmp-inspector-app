@@ -16,7 +16,12 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [SerializeField] private PassthroughCameraAccess m_cameraAccess;
 
         [Header("Controls configuration")]
+        [Tooltip("Spawn 3d markers for the objects currently detected.")]
         [SerializeField] private OVRInput.RawButton m_actionButton = OVRInput.RawButton.A;
+        [Tooltip("Remove every 3d marker in the scene.")]
+        [SerializeField] private OVRInput.RawButton m_clearMarkersButton = OVRInput.RawButton.B;
+        [Tooltip("Toggle automatic marker placement on/off.")]
+        [SerializeField] private OVRInput.RawButton m_toggleAutoPlacementButton = OVRInput.RawButton.X;
 
         [Header("Ui references")]
         [SerializeField] private DetectionUiMenuManager m_uiMenuManager;
@@ -39,8 +44,9 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [Serializable]
         private class AutoSpawnSettings
         {
-            [Tooltip("Place a marker automatically when the same object has been detected for HoldTime seconds.")]
-            public bool Enabled = true;
+            [Tooltip("Place a marker automatically when the same object has been detected for HoldTime seconds. " +
+                     "Toggled at runtime with the auto placement button (X by default). Starts off.")]
+            public bool Enabled = false;
 
             [Tooltip("Seconds an object must be continuously tracked before a marker is placed (n).")]
             [Min(0f)] public float HoldTime = 1.5f;
@@ -82,26 +88,26 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private void Awake()
         {
             OVRManager.display.RecenteredPose += CleanMarkersCallBack;
-            // Auto placement (place a marker after N seconds of continuous detection) is disabled.
-            // Markers are placed only with the action button. Uncomment to re-enable.
-            // if (m_uiInference != null)
-            // {
-            //     m_uiInference.OnBoxesUpdated += OnBoxesUpdated;
-            // }
-            // else
-            // {
-            //     Debug.LogError("DetectionManager: m_uiInference is not assigned, auto placement disabled.");
-            // }
+
+            // Auto placement (place a marker after N seconds of continuous detection)
+            if (m_uiInference != null)
+            {
+                m_uiInference.OnBoxesUpdated += OnBoxesUpdated;
+            }
+            else
+            {
+                Debug.LogError("DetectionManager: m_uiInference is not assigned, auto placement disabled.");
+            }
         }
 
         private void OnDestroy()
         {
             OVRManager.display.RecenteredPose -= CleanMarkersCallBack;
-            // Auto placement disabled, see Awake.
-            // if (m_uiInference != null)
-            // {
-            //     m_uiInference.OnBoxesUpdated -= OnBoxesUpdated;
-            // }
+
+            if (m_uiInference != null)
+            {
+                m_uiInference.OnBoxesUpdated -= OnBoxesUpdated;
+            }
         }
 
         private IEnumerator Start()
@@ -127,12 +133,25 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             }
             else
             {
-                // Press A button to spawn 3d markers
-                if (OVRInput.GetUp(m_actionButton) && m_delayPauseBackTime <= 0)
+                if (m_delayPauseBackTime <= 0)
                 {
-                    SpwanCurrentDetectedObjects();
+                    // Press A button to spawn 3d markers
+                    if (OVRInput.GetUp(m_actionButton))
+                    {
+                        SpwanCurrentDetectedObjects();
+                    }
+                    // Press B button to remove all 3d markers
+                    if (OVRInput.GetUp(m_clearMarkersButton))
+                    {
+                        ClearMarkers();
+                    }
+                    // Press X button to toggle automatic marker placement
+                    if (OVRInput.GetUp(m_toggleAutoPlacementButton))
+                    {
+                        ToggleAutoPlacement();
+                    }
                 }
-                // Cooldown for the A button after return from the pause menu
+                // Cooldown for the buttons after return from the pause menu
                 m_delayPauseBackTime -= Time.deltaTime;
                 if (m_delayPauseBackTime <= 0)
                 {
@@ -164,6 +183,14 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         /// Clean 3d markers when the tracking space is re-centered.
         /// </summary>
         private void CleanMarkersCallBack()
+        {
+            ClearMarkers();
+        }
+
+        /// <summary>
+        /// Remove all 3d markers in the scene (shared by the clear button and re-centering).
+        /// </summary>
+        private void ClearMarkers()
         {
             foreach (var e in m_spwanedEntities)
             {
@@ -235,6 +262,18 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             }
 
             return !existMarker;
+        }
+        #endregion
+
+        #region Runtime Toggles
+        /// <summary>
+        /// Turn automatic marker placement on or off. Pending tracks are dropped so the next enable starts fresh.
+        /// </summary>
+        private void ToggleAutoPlacement()
+        {
+            m_autoSpawn.Enabled = !m_autoSpawn.Enabled;
+            m_tracks.Clear();
+            Debug.Log($"[DetectionManager] Auto placement {(m_autoSpawn.Enabled ? "enabled" : "disabled")}.");
         }
         #endregion
 
