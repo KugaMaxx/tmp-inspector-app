@@ -13,11 +13,11 @@ public class ChatboxBubble : MonoBehaviour
     }
 
     [Header("Chatbox Bubble Settings")]
-    [SerializeField] private TMP_Text bubbleText;
-    [SerializeField] private Animator bubbleAnimator;
-    [SerializeField] private VerticalLayoutGroup bubbleLayoutGroup;
-    [SerializeField] private float typingInterval = 0.03f;
-    [SerializeField] private float loadingDotInterval = 0.4f;
+    [SerializeField] private TMP_Text m_bubbleText;
+    [SerializeField] private Animator m_bubbleAnimator;
+    [SerializeField] private VerticalLayoutGroup m_bubbleLayoutGroup;
+    [SerializeField] private float m_typingInterval = 0.03f;
+    [SerializeField] private float m_loadingDotInterval = 0.4f;
 
     private Coroutine typingCoroutine;
     private Coroutine loadingCoroutine;
@@ -48,22 +48,22 @@ public class ChatboxBubble : MonoBehaviour
         // Set bubble appearance based on the type
         if (bubbleType == BubbleType.User)
         {
-            bubbleAnimator.SetLayerWeight(0, 1f);
-            bubbleAnimator.SetLayerWeight(1, 0f);
-            bubbleLayoutGroup.padding = new RectOffset(50, 0, 0, 0);
-            bubbleText.text = MarkdownToTMP.Convert(text);
-            bubbleText.maxVisibleCharacters = 99999;
+            m_bubbleAnimator.SetLayerWeight(0, 1f);
+            m_bubbleAnimator.SetLayerWeight(1, 0f);
+            m_bubbleLayoutGroup.padding = new RectOffset(50, 0, 0, 0);
+            m_bubbleText.text = MarkdownToTMP.Convert(text);
+            m_bubbleText.maxVisibleCharacters = 99999;
         }
         else
         {
-            bubbleAnimator.SetLayerWeight(0, 0f);
-            bubbleAnimator.SetLayerWeight(1, 1f);
-            bubbleLayoutGroup.padding = new RectOffset(0, 50, 0, 0);
+            m_bubbleAnimator.SetLayerWeight(0, 0f);
+            m_bubbleAnimator.SetLayerWeight(1, 1f);
+            m_bubbleLayoutGroup.padding = new RectOffset(0, 50, 0, 0);
             targetText = text;
             convertedText = MarkdownToTMP.Convert(targetText);
             visibleCount = 0;
-            bubbleText.maxVisibleCharacters = 99999;
-            bubbleText.text = "";
+            m_bubbleText.maxVisibleCharacters = 99999;
+            m_bubbleText.text = "";
 
             // Start the typewriter effect
             StopTypewriter();
@@ -126,14 +126,14 @@ public class ChatboxBubble : MonoBehaviour
         while (true)
         {
             dotCount = dotCount % 5 + 1;
-            bubbleText.text = new string('.', dotCount);
+            m_bubbleText.text = new string('.', dotCount);
 
             if (parentChatbox != null)
             {
                 parentChatbox.ScrollToBottom();
             }
 
-            yield return new WaitForSeconds(loadingDotInterval);
+            yield return new WaitForSeconds(m_loadingDotInterval);
         }
     }
 
@@ -152,14 +152,14 @@ public class ChatboxBubble : MonoBehaviour
             }
 
             visibleCount++;
-            bubbleText.text = MarkdownToTMP.BuildVisiblePrefix(convertedText, visibleCount);
+            m_bubbleText.text = MarkdownToTMP.BuildVisiblePrefix(convertedText, visibleCount);
 
             if (parentChatbox != null)
             {
                 parentChatbox.ScrollToBottom();
             }
 
-            yield return new WaitForSeconds(typingInterval);
+            yield return new WaitForSeconds(m_typingInterval);
         }
         typingCoroutine = null;
     }

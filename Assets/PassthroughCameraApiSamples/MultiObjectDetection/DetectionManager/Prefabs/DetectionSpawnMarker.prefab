@@ -304,7 +304,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnHoverEnter
         m_Mode: 1
@@ -320,7 +320,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnHoverExit
         m_Mode: 1
@@ -336,7 +336,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnMarkerClicked
         m_Mode: 1
@@ -374,7 +374,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnHoverEnter
         m_Mode: 1
@@ -390,7 +390,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnHoverExit
         m_Mode: 1
@@ -406,7 +406,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: -3704774548868432641}
-        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+        m_TargetAssemblyTypeName: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
           Assembly-CSharp
         m_MethodName: OnMarkerClicked
         m_Mode: 1
@@ -934,7 +934,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6705262112095271069, guid: 040567cd4431b484e9999e28a102d366, type: 3}
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarkerAnim,
+      value: PassthroughCameraSamples.MultiObjectDetection.DetectionSpawnMarker,
         Assembly-CSharp
       objectReference: {fileID: 0}
     - target: {fileID: 6705262112095271069, guid: 040567cd4431b484e9999e28a102d366, type: 3}

@@ -1,4 +1,4 @@
-version=2.3
+version=2.4
 
 # This file caches language service data to improve the performance of C# Dev Kit.
 # It is not intended for manual editing. It can safely be deleted and will be
@@ -469,7 +469,7 @@ Temp/bin/Debug/Assembly-CSharp.dll
   Unity.Properties.SourceGenerator.dll
   Unity.SourceGenerators.dll
   Unity.UIToolkit.SourceGenerator.dll
- .vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.2/Analyzers/Microsoft.Unity.Analyzers.dll
+ .vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.3/Analyzers/Microsoft.Unity.Analyzers.dll
 
 [analyzerConfigFiles]
 Temp/obj/Assembly-CSharp-Editor/Assembly-CSharp-Editor.GeneratedMSBuildEditorConfig.editorconfig

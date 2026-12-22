@@ -72,12 +72,25 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             public Vector3? WorldPos;
             public string ClassName;
             public float Probability;
+            /// <summary>Box in the source camera frame, normalized 0-1 with a top-left origin.</summary>
+            public Rect NormalizedRect;
         }
+
+        // For snapshot
+        public Texture DetectionFrame => m_resultFrame;
+        private RenderTexture m_pendingFrame;
+        private RenderTexture m_resultFrame;
 
         #region Unity Functions
         private void Start()
         {
             m_displayLocation = m_displayImage.transform;
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseFrame(ref m_pendingFrame);
+            ReleaseFrame(ref m_resultFrame);
         }
         #endregion
 
@@ -103,6 +116,42 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         {
             m_displayImage.texture = image;
             m_detectionCanvas.CapturePosition();
+            CopyToPendingFrame(image);
+        }
+
+        private void CopyToPendingFrame(Texture image)
+        {
+            if (image == null)
+            {
+                return;
+            }
+
+            if (m_pendingFrame == null || m_pendingFrame.width != image.width || m_pendingFrame.height != image.height)
+            {
+                ReleaseFrame(ref m_pendingFrame);
+                m_pendingFrame = new RenderTexture(image.width, image.height, 0, RenderTextureFormat.ARGB32)
+                {
+                    name = "DetectionFrame",
+                };
+                _ = m_pendingFrame.Create();
+            }
+
+            Graphics.Blit(image, m_pendingFrame);
+        }
+
+        private void PromotePendingFrame()
+        {
+            (m_resultFrame, m_pendingFrame) = (m_pendingFrame, m_resultFrame);
+        }
+
+        private static void ReleaseFrame(ref RenderTexture frame)
+        {
+            if (frame != null)
+            {
+                frame.Release();
+                Destroy(frame);
+                frame = null;
+            }
         }
 
         public void DrawUIBoxes(Tensor<float> output, Tensor<int> labelIDs, float imageWidth, float imageHeight, Pose cameraPose, Tensor<float> scores = null)
@@ -112,6 +161,9 @@ namespace PassthroughCameraSamples.MultiObjectDetection
 
             // Clear current boxes
             ClearAnnotations();
+
+            // BoxDrawn below belongs to the frame captured when this inference started
+            PromotePendingFrame();
 
             var displayWidth = m_displayImage.rectTransform.rect.width;
             var displayHeight = m_displayImage.rectTransform.rect.height;
@@ -159,6 +211,11 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                         : $"Id: {n} | Class: {classname}",
                     WorldPos = worldPos,
                     Probability = probability,
+                    NormalizedRect = new Rect(
+                        normalizedCenterX - output[n, 2] / imageWidth * 0.5f,
+                        normalizedCenterY - output[n, 3] / imageHeight * 0.5f,
+                        output[n, 2] / imageWidth,
+                        output[n, 3] / imageHeight),
                 };
 
                 // Add to the list of boxes

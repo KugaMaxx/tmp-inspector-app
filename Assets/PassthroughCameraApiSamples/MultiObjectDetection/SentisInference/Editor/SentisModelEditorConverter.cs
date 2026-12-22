@@ -11,22 +11,22 @@ namespace PassthroughCameraSamples.MultiObjectDetection.Editor
     public class SentisModelEditorConverter : UnityEditor.Editor
     {
         private const string FILEPATH = "Assets/PassthroughCameraApiSamples/MultiObjectDetection/SentisInference/Model/yolov9sentis.sentis";
+        // Max boxes the model outputs. Also the max number of boxes that can be shown.
+        private const int MAX_CANDIDATES = 100;
         private SentisInferenceRunManager m_targetClass;
-        private float m_iouThreshold;
-        private float m_scoreThreshold;
 
         public void OnEnable()
         {
             m_targetClass = (SentisInferenceRunManager)target;
-            m_iouThreshold = serializedObject.FindProperty("m_iouThreshold").floatValue;
-            m_scoreThreshold = serializedObject.FindProperty("m_scoreThreshold").floatValue;
         }
 
         public override void OnInspectorGUI()
         {
             _ = DrawDefaultInspector();
 
-            if (GUILayout.Button("Generate Yolov9 Sentis model with Non-Max-Supression layer"))
+            // IoU / score thresholds are applied at runtime (CPU NMS), so changing them
+            // no longer requires regenerating the model.
+            if (GUILayout.Button("Generate Yolo Sentis model"))
             {
                 OnEnable(); // Get the latest values from the serialized object
                 ConvertModel(); // convert the ONNX model to sentis
@@ -38,32 +38,29 @@ namespace PassthroughCameraSamples.MultiObjectDetection.Editor
             //Load model
             var model = ModelLoader.Load(m_targetClass.OnnxModel);
 
-            //Here we transform the output of the model by feeding it through a Non-Max-Suppression layer.
+            //Here we reduce the raw output of the model to the top-K candidate boxes.
             var graph = new FunctionalGraph();
             var input = graph.AddInput(model, 0);
 
-            var centersToCornersData = new[]
-            {
-                        1,      0,      1,      0,
-                        0,      1,      0,      1,
-                        -0.5f,  0,      0.5f,   0,
-                        0,      -0.5f,  0,      0.5f
-            };
-            var centersToCorners = Functional.Constant(new TensorShape(4, 4), centersToCornersData);
-            var modelOutput = Functional.Forward(model, input)[0];  //shape(1,N,85)
+            var modelOutput = Functional.Forward(model, input)[0];  // shape(1,N,85)
             // Following for yolo model. in (1, 84, N) out put shape
             var boxCoords = modelOutput[0, ..4, ..].Transpose(0, 1);
             var allScores = modelOutput[0, 4.., ..].Transpose(0, 1);
-            var scores = Functional.ReduceMax(allScores, 1);                                    //shape=(N)
-            var classIDs = Functional.ArgMax(allScores, 1);                                     //shape=(N)
-            var boxCorners = Functional.MatMul(boxCoords, centersToCorners);                    //shape=(N,4)
-            var indices = Functional.NMS(boxCorners, scores, m_iouThreshold, m_scoreThreshold); //shape=(N)
-            var indices2 = indices.Unsqueeze(-1).BroadcastTo(new[] { 4 });                      //shape=(N,4)
-            var labelIDs = classIDs.Gather(0, indices);                                         //shape=(N)
-            var coords = boxCoords.Gather(0, indices2);                                         //shape=(N,4)
-            var keptScores = scores.Gather(0, indices);                                         //shape=(N)
+            var scores = Functional.ReduceMax(allScores, 1);        // shape=(N)
+            var classIDs = Functional.ArgMax(allScores, 1);         // shape=(N)
 
-            // Outputs: 0 = box coords, 1 = class IDs, 2 = confidence of each kept box
+            // Keep only the MAX_CANDIDATES highest-scoring boxes instead of running NMS in the model.
+            // The model's NMS layer reads its result count back to the CPU synchronously, which
+            // stalls the main thread. TopK has a fixed output size, so the whole model stays async.
+            // Score filtering and NMS now run on the CPU in SentisInferenceRunManager.
+            var topK = Functional.TopK(scores, MAX_CANDIDATES);             // [values, indices]
+            var indices = topK[1];                                          // shape=(K)
+            var indices2 = indices.Unsqueeze(-1).BroadcastTo(new[] { 4 });  // shape=(K,4)
+            var labelIDs = classIDs.Gather(0, indices);                     // shape=(K)
+            var coords = boxCoords.Gather(0, indices2);                     // shape=(K,4), center xywh
+            var keptScores = topK[0];                                       // shape=(K)
+
+            // Outputs: 0 = box coords, 1 = class IDs, 2 = confidence of each candidate box
             var modelFinal = graph.Compile(coords, labelIDs, keptScores);
 
             //Export the model to Sentis format

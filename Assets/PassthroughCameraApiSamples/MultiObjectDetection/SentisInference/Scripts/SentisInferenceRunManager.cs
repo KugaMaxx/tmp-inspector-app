@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Meta Platforms, Inc. and affiliates.
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Meta.XR;
 using Meta.XR.Samples;
 using Unity.InferenceEngine;
@@ -22,10 +23,14 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         [Header("UI display references")]
         [SerializeField] private SentisInferenceUiManager m_uiInference;
 
+        [Header("Post Processing")]
+        [Tooltip("Two boxes overlapping more than this are treated as the same object; the lower-scoring one is removed.")]
+        [SerializeField, Range(0, 1)] private float m_iouThreshold = 0.6f;
+        [Tooltip("Boxes scoring below this are discarded.")]
+        [SerializeField, Range(0, 1)] private float m_scoreThreshold = 0.23f;
+
         [Header("[Editor Only] Convert to Sentis")]
         public ModelAsset OnnxModel;
-        [SerializeField, Range(0, 1)] private float m_iouThreshold = 0.6f;
-        [SerializeField, Range(0, 1)] private float m_scoreThreshold = 0.23f;
         [Space(40)]
 
         private Worker m_engine;
@@ -42,6 +47,8 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private Tensor<float> m_pullScores;
         private bool m_isWaiting = false;
         private Pose m_imageCameraPose;
+        private readonly List<int> m_candidates = new();
+        private readonly List<int> m_kept = new();
 
         #region Unity Functions
         private IEnumerator Start()
@@ -269,10 +276,98 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     {
                         m_scores = m_pullScores.ReadbackAndClone();
                         m_isWaiting = false;
-                        m_download_state = 3;
+                        // The model outputs fixed top-K candidates; filter and NMS them on the CPU.
+                        m_download_state = FilterAndSuppress() ? 3 : 4;
                     }
                     break;
             }
+        }
+
+        // Applies the score threshold and NMS to the top-K candidates, then replaces
+        // m_output / m_labelIDs / m_scores with only the kept boxes, in the same layout as before.
+        // Returns false if no box is left.
+        private bool FilterAndSuppress()
+        {
+            if (m_scores == null)
+            {
+                return false;
+            }
+
+            var count = m_output.shape[0];
+            m_candidates.Clear();
+            for (var i = 0; i < count; i++)
+            {
+                if (m_scores[i] >= m_scoreThreshold)
+                {
+                    m_candidates.Add(i);
+                }
+            }
+            // TopK output is already sorted by score, highest first, which greedy NMS relies on.
+            m_kept.Clear();
+            foreach (var i in m_candidates)
+            {
+                var keep = true;
+                foreach (var k in m_kept)
+                {
+                    if (IoU(i, k) > m_iouThreshold)
+                    {
+                        keep = false;
+                        break;
+                    }
+                }
+                if (keep)
+                {
+                    m_kept.Add(i);
+                }
+            }
+
+            var n = m_kept.Count;
+            if (n == 0)
+            {
+                return false;
+            }
+
+            // Build compact tensors with only the kept boxes
+            var coords = new float[n * 4];
+            var labels = new int[n];
+            var probs = new float[n];
+            for (var j = 0; j < n; j++)
+            {
+                var i = m_kept[j];
+                coords[j * 4 + 0] = m_output[i, 0];
+                coords[j * 4 + 1] = m_output[i, 1];
+                coords[j * 4 + 2] = m_output[i, 2];
+                coords[j * 4 + 3] = m_output[i, 3];
+                labels[j] = m_labelIDs[i];
+                probs[j] = m_scores[i];
+            }
+
+            m_output.Dispose();
+            m_labelIDs.Dispose();
+            m_scores.Dispose();
+            m_output = new Tensor<float>(new TensorShape(n, 4), coords);
+            m_labelIDs = new Tensor<int>(new TensorShape(n), labels);
+            m_scores = new Tensor<float>(new TensorShape(n), probs);
+            return true;
+        }
+
+        // IoU of two candidate boxes in center xywh format.
+        private float IoU(int a, int b)
+        {
+            var aMinX = m_output[a, 0] - m_output[a, 2] * 0.5f;
+            var aMinY = m_output[a, 1] - m_output[a, 3] * 0.5f;
+            var aMaxX = m_output[a, 0] + m_output[a, 2] * 0.5f;
+            var aMaxY = m_output[a, 1] + m_output[a, 3] * 0.5f;
+            var bMinX = m_output[b, 0] - m_output[b, 2] * 0.5f;
+            var bMinY = m_output[b, 1] - m_output[b, 3] * 0.5f;
+            var bMaxX = m_output[b, 0] + m_output[b, 2] * 0.5f;
+            var bMaxY = m_output[b, 1] + m_output[b, 3] * 0.5f;
+
+            var interW = Mathf.Max(0f, Mathf.Min(aMaxX, bMaxX) - Mathf.Max(aMinX, bMinX));
+            var interH = Mathf.Max(0f, Mathf.Min(aMaxY, bMaxY) - Mathf.Max(aMinY, bMinY));
+            var inter = interW * interH;
+            var union = m_output[a, 2] * m_output[a, 3] + m_output[b, 2] * m_output[b, 3] - inter;
+            return union > 0f ? inter / union : 0f;
         }
         #endregion
     }

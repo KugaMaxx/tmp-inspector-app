@@ -62,6 +62,8 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         {
             public string ClassName;
             public Vector3 Position;
+            // Box of the latest matched detection, in the current DetectionFrame
+            public Rect LastRect;
             public float FirstSeenTime;
             public float LastSeenTime;
             public bool Placed;
@@ -80,23 +82,26 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private void Awake()
         {
             OVRManager.display.RecenteredPose += CleanMarkersCallBack;
-            if (m_uiInference != null)
-            {
-                m_uiInference.OnBoxesUpdated += OnBoxesUpdated;
-            }
-            else
-            {
-                Debug.LogError("DetectionManager: m_uiInference is not assigned, auto placement disabled.");
-            }
+            // Auto placement (place a marker after N seconds of continuous detection) is disabled.
+            // Markers are placed only with the action button. Uncomment to re-enable.
+            // if (m_uiInference != null)
+            // {
+            //     m_uiInference.OnBoxesUpdated += OnBoxesUpdated;
+            // }
+            // else
+            // {
+            //     Debug.LogError("DetectionManager: m_uiInference is not assigned, auto placement disabled.");
+            // }
         }
 
         private void OnDestroy()
         {
             OVRManager.display.RecenteredPose -= CleanMarkersCallBack;
-            if (m_uiInference != null)
-            {
-                m_uiInference.OnBoxesUpdated -= OnBoxesUpdated;
-            }
+            // Auto placement disabled, see Awake.
+            // if (m_uiInference != null)
+            // {
+            //     m_uiInference.OnBoxesUpdated -= OnBoxesUpdated;
+            // }
         }
 
         private IEnumerator Start()
@@ -176,7 +181,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             var count = 0;
             foreach (var box in m_uiInference.BoxDrawn)
             {
-                if (box.WorldPos.HasValue && PlaceMarker(box.WorldPos.Value, box.ClassName))
+                if (box.WorldPos.HasValue && PlaceMarker(box.WorldPos.Value, box.ClassName, box.NormalizedRect))
                 {
                     count++;
                 }
@@ -193,13 +198,13 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         /// Place a marker at a world position (shared by the A button and auto placement).
         /// Returns false if a marker of the same class already exists within m_spawnDistance.
         /// </summary>
-        private bool PlaceMarker(Vector3 position, string className)
+        private bool PlaceMarker(Vector3 position, string className, Rect normalizedRect)
         {
             // Check if you spanwed the same object before
             var existMarker = false;
             foreach (var e in m_spwanedEntities)
             {
-                var markerClass = e.GetComponent<DetectionSpawnMarkerAnim>();
+                var markerClass = e.GetComponent<DetectionSpawnMarker>();
                 if (markerClass)
                 {
                     var dist = Vector3.Distance(e.transform.position, position);
@@ -220,11 +225,13 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 // Update marker transform with the real world transform
                 eMarker.transform.SetPositionAndRotation(position, Quaternion.identity);
 
-                // Get the marker animation component
-                var markerAnim = eMarker.GetComponent<DetectionSpawnMarkerAnim>();
+                var marker = eMarker.GetComponent<DetectionSpawnMarker>();
 
                 // Set the class name to the marker
-                markerAnim.SetYoloClassName(className);
+                marker.SetYoloClassName(className);
+
+                // Store the crop of the frame this detection came from
+                marker.SetSnapshot(m_uiInference.DetectionFrame, normalizedRect);
             }
 
             return !existMarker;
@@ -270,6 +277,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     {
                         ClassName = box.ClassName,
                         Position = pos,
+                        LastRect = box.NormalizedRect,
                         FirstSeenTime = now,
                         LastSeenTime = now,
                         MatchedThisRound = true,
@@ -279,6 +287,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
 
                 track.MatchedThisRound = true;
                 track.LastSeenTime = now;
+                track.LastRect = box.NormalizedRect;
                 track.Position = Vector3.Lerp(track.Position, pos, m_autoSpawn.PositionSmoothing);
 
                 var held = track.LastSeenTime - track.FirstSeenTime;
@@ -290,7 +299,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 if (!track.Placed && held >= m_autoSpawn.HoldTime)
                 {
                     track.Placed = true;
-                    if (PlaceMarker(track.Position, track.ClassName))
+                    if (PlaceMarker(track.Position, track.ClassName, track.LastRect))
                     {
                         placed++;
                     }

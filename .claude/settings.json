@@ -3,7 +3,9 @@
     "allow": [
       "mcp__claude-vscode__getDiagnostics",
       "Bash(which py *)",
-      "Read(//c/Users/asus/AppData/Local/Programs/**)"
+      "Read(//c/Users/asus/AppData/Local/Programs/**)",
+      "Bash(grep -n -A8 \"&66894748$\" MultiObjectDetection.unity)",
+      "Bash(awk '/^--- !u!1001 &/{id=$3; ln=NR} /m_TransformParent/{p=$0} /m_SourcePrefab: .*ffe7fc5690d893445902e95a18fd4d34/{print ln, id, p}' MultiObjectDetection.unity)"
     ]
   }
 }

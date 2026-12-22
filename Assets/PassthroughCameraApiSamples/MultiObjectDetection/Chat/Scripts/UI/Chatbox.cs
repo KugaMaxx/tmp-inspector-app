@@ -2,17 +2,25 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using System.Collections;
+using System.Collections.Generic;
+using PassthroughCameraSamples.MultiObjectDetection;
 
 public class Chatbox : MonoBehaviour
 {
     [Header("Chat Content")]
-    [SerializeField] private ScrollRect m_scrollRect;
+    [SerializeField] private ScrollRect m_contentScrollRect;
     [SerializeField] private ChatboxBubble m_chatboxBubble;
 
     [Header("Chat Input Field (required)")]
     [SerializeField] private TMP_InputField m_inputField;
     [SerializeField] private Toggle m_inputSendButton;
+
+    [Header("Chat Attachments")]
+    [Tooltip("Horizontal scroll view that holds images waiting to be sent.")]
+    [SerializeField] private ScrollRect m_attachmentScrollRect;
+    [SerializeField] private ChatboxImage m_chatboxImage;
 
     [Header("Visibility")]
     [Tooltip("Required. Fades all UI under the canvas and blocks UI raycasts while hidden.")]
@@ -38,6 +46,9 @@ public class Chatbox : MonoBehaviour
 
     // Bubble the LLM response is currently streaming into (null when idle).
     private ChatboxBubble m_aiResponseBubble;
+
+    // Images waiting to be sent, one per marker. The marker owns the texture.
+    private readonly Dictionary<DetectionSpawnMarker, ChatboxImage> m_attachments = new();
 
     // Awake is called when the script instance is being loaded
     private void Awake()
@@ -75,6 +86,9 @@ public class Chatbox : MonoBehaviour
         {
             m_closeButton.onValueChanged.AddListener(HandleCloseButtonChanged);
         }
+
+        DetectionSpawnMarker.Clicked += HandleMarkerClicked;
+        DetectionSpawnMarker.Destroyed += HandleMarkerDestroyed;
     }
 
     private void OnDisable()
@@ -94,6 +108,9 @@ public class Chatbox : MonoBehaviour
         {
             m_closeButton.onValueChanged.RemoveListener(HandleCloseButtonChanged);
         }
+
+        DetectionSpawnMarker.Clicked -= HandleMarkerClicked;
+        DetectionSpawnMarker.Destroyed -= HandleMarkerDestroyed;
     }
 
     private void Update()
@@ -122,6 +139,19 @@ public class Chatbox : MonoBehaviour
         }
 
         m_keyboard = null;
+        DeselectInputField();
+    }
+
+    // onSelect only fires when the selection changes, so release it once the keyboard is gone;
+    // otherwise the next click on the still-selected field won't open the keyboard again.
+    private void DeselectInputField()
+    {
+        var eventSystem = EventSystem.current;
+        if (eventSystem != null && m_inputField != null &&
+            eventSystem.currentSelectedGameObject == m_inputField.gameObject)
+        {
+            eventSystem.SetSelectedGameObject(null);
+        }
     }
 
     #region Event Handlers
@@ -215,7 +245,15 @@ public class Chatbox : MonoBehaviour
         }
         else
         {
-            AddBubble(ChatboxBubble.BubbleType.User, finalText);
+            m_userDraftBubble = AddBubble(ChatboxBubble.BubbleType.User, finalText);
+        }
+
+        // Images go above the text bubble: add them at the end, then move the text bubble after them.
+        SubmitAttachments();
+        if (m_userDraftBubble != null)
+        {
+            m_userDraftBubble.transform.SetAsLastSibling();
+            ScrollToBottom();
         }
 
         // Release the reference so the next keystroke starts a fresh draft.
@@ -246,18 +284,112 @@ public class Chatbox : MonoBehaviour
     }
     #endregion
 
+    #region Attachments
+    private void HandleMarkerClicked(DetectionSpawnMarker marker)
+    {
+        if (marker == null || m_attachments.ContainsKey(marker))
+        {
+            return;
+        }
+
+        if (marker.Snapshot == null)
+        {
+            Debug.LogWarning($"[Chatbox] Marker '{marker.GetYoloClassName()}' has no snapshot, nothing to attach.");
+            return;
+        }
+
+        if (m_attachmentScrollRect == null || m_chatboxImage == null)
+        {
+            Debug.LogWarning("[Chatbox] Cannot add attachment because Attachment Scroll Rect or Chatbox Image is not assigned.");
+            return;
+        }
+
+        var image = Instantiate(m_chatboxImage, m_attachmentScrollRect.content);
+        image.SetImage(marker.Snapshot, marker.GetYoloClassName());
+        image.SetRemovable(true);
+        image.Clicked += HandleAttachmentClicked;
+        m_attachments.Add(marker, image);
+
+        // Show the newest attachment (at the right end)
+        LayoutRebuilder.ForceRebuildLayoutImmediate(m_attachmentScrollRect.content);
+        m_attachmentScrollRect.horizontalNormalizedPosition = 1f;
+    }
+
+    // The attachment holds its own copy of the image, so it stays in the tray.
+    // Only forget the marker, so a destroyed marker can't block or duplicate anything.
+    private void HandleMarkerDestroyed(DetectionSpawnMarker marker)
+    {
+        if (marker != null)
+        {
+            _ = m_attachments.Remove(marker);
+        }
+    }
+
+    // Pressing an attachment removes it from the tray; its marker can then be added again.
+    private void HandleAttachmentClicked(ChatboxImage image)
+    {
+        RemoveAttachmentEntry(image);
+        image.Clicked -= HandleAttachmentClicked;
+        Destroy(image.gameObject);
+    }
+
+    private void RemoveAttachmentEntry(ChatboxImage image)
+    {
+        foreach (var pair in m_attachments)
+        {
+            if (pair.Value == image)
+            {
+                _ = m_attachments.Remove(pair.Key);
+                return;
+            }
+        }
+    }
+
+    // Move every attachment from the tray into the chat history, in tray order, then empty the tray.
+    private void SubmitAttachments()
+    {
+        if (m_attachmentScrollRect == null)
+        {
+            return;
+        }
+
+        var content = m_attachmentScrollRect.content;
+        var images = new List<ChatboxImage>();
+        for (var i = 0; i < content.childCount; i++)
+        {
+            if (content.GetChild(i).TryGetComponent<ChatboxImage>(out var image))
+            {
+                images.Add(image);
+            }
+        }
+
+        foreach (var image in images)
+        {
+            if (image.Texture != null)
+            {
+                _ = AddImageBubble(ChatboxBubble.BubbleType.User, image.Texture, image.Label);
+            }
+
+            image.Clicked -= HandleAttachmentClicked;
+            Destroy(image.gameObject);
+        }
+
+        m_attachments.Clear();
+    }
+    #endregion
+
     #region Chat Bubble Management
     private ChatboxBubble AddBubble(ChatboxBubble.BubbleType bubbleType, string text)
     {
         // Validate components
-        if (m_scrollRect == null || m_chatboxBubble == null)
+        if (m_contentScrollRect == null || m_chatboxBubble == null)
         {
             Debug.LogWarning("[Chatbox] Cannot add bubble because Scroll Rect or Chatbox Bubble is not assigned.");
             return null;
         }
 
         // Instantiate a new ChatboxBubble
-        ChatboxBubble newChatboxBubble = Instantiate(m_chatboxBubble, m_scrollRect.content);
+        ChatboxBubble newChatboxBubble = Instantiate(m_chatboxBubble, m_contentScrollRect.content);
 
         // Set the bubble type and text
         newChatboxBubble.SetBubble(bubbleType, text);
@@ -267,13 +399,31 @@ public class Chatbox : MonoBehaviour
         return newChatboxBubble;
     }
 
+    // Add one image to the chat history, aligned like a bubble of the same type.
+    public ChatboxImage AddImageBubble(ChatboxBubble.BubbleType bubbleType, Texture2D texture, string label = null)
+    {
+        if (m_contentScrollRect == null || m_chatboxImage == null)
+        {
+            Debug.LogWarning("[Chatbox] Cannot add image bubble because Scroll Rect or Chatbox Image is not assigned.");
+            return null;
+        }
+
+        var image = Instantiate(m_chatboxImage, m_contentScrollRect.content);
+        image.SetImage(texture, label);
+        image.SetBubble(bubbleType);
+
+        ScrollToBottom();
+
+        return image;
+    }
+
     public void ScrollToBottom()
     {
-        if (m_scrollRect != null)
+        if (m_contentScrollRect != null)
         {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(m_scrollRect.content);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(m_contentScrollRect.content);
             Canvas.ForceUpdateCanvases();
-            m_scrollRect.verticalNormalizedPosition = 0f;
+            m_contentScrollRect.verticalNormalizedPosition = 0f;
         }
     }
     #endregion
@@ -287,6 +437,7 @@ public class Chatbox : MonoBehaviour
         }
 
         m_inputField.text = "";
+        DeselectInputField();
     }
 
     public void SetInputFieldInteractable(bool interactable)

@@ -44,18 +44,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 919fccb3c8ccb6e4a934c5311b5ebd7c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_chatboxPrefab: {fileID: -3317658574167357917, guid: b3c593d354e840244afc5612e0a42810, type: 3}
-  m_llm:
-    ApiUrl: https://aihubmix.com/v1/responses
-    ApiKey: sk-dIPB0GwstzKElrDm76B39c52040640A99f41Bf7d78Db6bCd
-    Model: gemini-3.1-pro-preview
-    SystemPrompt: 'You are a professional fire safety training assistant. The user is
-      looking at a "{class}" on site through an MR headset. Answer the user''s questions
-      about this equipment in English, concisely and professionally.'
-    FirstMessage: 'Please introduce this equipment: what it is used for, what to check
-      during routine inspections, and how to use it in an emergency.'
-  m_panel:
-    Distance: 0.7
-    SideOffset: 0.35
-    VerticalOffset: -0.05
-    FadeDuration: 0.15
+  m_chatbox: {fileID: -3317658574167357917, guid: b3c593d354e840244afc5612e0a42810, type: 3}
+  m_apiUrl: https://aihubmix.com/v1/responses
+  m_apiKey: 
+  m_model: gemini-3.1-pro-preview
+  m_systemPrompt: You are a professional fire safety training assistant. The user
+    is wearing an MR headset on site. Answer the user's questions in English, concisely
+    and professionally.

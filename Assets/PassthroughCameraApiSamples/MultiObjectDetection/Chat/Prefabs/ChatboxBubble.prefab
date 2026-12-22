@@ -485,11 +485,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 18be911bb6931ca4db4b4c76cc5b2980, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  bubbleText: {fileID: 2120627734229879182}
-  bubbleAnimator: {fileID: 3095485336300360604}
-  bubbleLayoutGroup: {fileID: 7736444025027240012}
-  typingInterval: 0.02
-  loadingDotInterval: 0.4
+  m_bubbleText: {fileID: 2120627734229879182}
+  m_bubbleAnimator: {fileID: 3095485336300360604}
+  m_bubbleLayoutGroup: {fileID: 7736444025027240012}
+  m_typingInterval: 0.02
+  m_loadingDotInterval: 0.4
 --- !u!114 &8182325033161516267
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -548,7 +548,7 @@ Animator:
   m_GameObject: {fileID: 4102898763052618297}
   m_Enabled: 1
   m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: 781b75b5de7c1dd4b92e4a2c35298bae, type: 2}
+  m_Controller: {fileID: 9100000, guid: 810db376c3b3c0d4b8485301518d74ed, type: 2}
   m_CullingMode: 0
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
