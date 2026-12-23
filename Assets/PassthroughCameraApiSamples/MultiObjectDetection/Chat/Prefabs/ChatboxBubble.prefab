@@ -488,7 +488,7 @@ MonoBehaviour:
   m_bubbleText: {fileID: 2120627734229879182}
   m_bubbleAnimator: {fileID: 3095485336300360604}
   m_bubbleLayoutGroup: {fileID: 7736444025027240012}
-  m_typingInterval: 0.02
+  m_typingInterval: 0.01
   m_loadingDotInterval: 0.4
 --- !u!114 &8182325033161516267
 MonoBehaviour:

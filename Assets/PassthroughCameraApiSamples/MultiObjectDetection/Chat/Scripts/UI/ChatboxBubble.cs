@@ -16,7 +16,7 @@ public class ChatboxBubble : MonoBehaviour
     [SerializeField] private TMP_Text m_bubbleText;
     [SerializeField] private Animator m_bubbleAnimator;
     [SerializeField] private VerticalLayoutGroup m_bubbleLayoutGroup;
-    [SerializeField] private float m_typingInterval = 0.03f;
+    [SerializeField] private float m_typingInterval = 0.01f;
     [SerializeField] private float m_loadingDotInterval = 0.4f;
 
     private Coroutine typingCoroutine;
