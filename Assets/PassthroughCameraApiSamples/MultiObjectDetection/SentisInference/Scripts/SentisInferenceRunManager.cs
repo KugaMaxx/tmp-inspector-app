@@ -47,6 +47,9 @@ namespace PassthroughCameraSamples.MultiObjectDetection
         private Tensor<float> m_pullScores;
         private bool m_isWaiting = false;
         private Pose m_imageCameraPose;
+        // Set when input focus is lost (e.g. the system keyboard opens) while an inference is running:
+        // its camera pose / depth may be invalid, so its boxes are dropped instead of drawn.
+        private bool m_discardCurrent = false;
         private readonly List<int> m_candidates = new();
         private readonly List<int> m_kept = new();
 
@@ -62,6 +65,10 @@ namespace PassthroughCameraSamples.MultiObjectDetection
 
         private void Update()
         {
+            if (m_started && !OVRManager.hasInputFocus)
+            {
+                m_discardCurrent = true;
+            }
             InferenceUpdate();
         }
 
@@ -83,6 +90,7 @@ namespace PassthroughCameraSamples.MultiObjectDetection
             if (!m_started)
             {
                 m_imageCameraPose = cameraAccess.GetCameraPose();
+                m_discardCurrent = false;
                 // clean last input
                 m_input?.Dispose();
                 // Update Capture data
@@ -243,7 +251,14 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                     }
                     break;
                 case 3:
-                    m_uiInference.DrawUIBoxes(m_output, m_labelIDs, m_inputSize.x, m_inputSize.y, m_imageCameraPose, m_scores);
+                    if (m_discardCurrent)
+                    {
+                        Debug.Log("Sentis: input focus was lost during inference, discarding results");
+                    }
+                    else
+                    {
+                        m_uiInference.DrawUIBoxes(m_output, m_labelIDs, m_inputSize.x, m_inputSize.y, m_imageCameraPose, m_scores);
+                    }
                     m_download_state = 5;
                     break;
                 case 4:

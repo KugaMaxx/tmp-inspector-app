@@ -163,6 +163,12 @@ public class Chatbox : MonoBehaviour
             return;
         }
 
+        // The system keyboard takes input focus and the hand pose becomes invalid; don't drag the panel with it.
+        if (!OVRManager.hasInputFocus)
+        {
+            return;
+        }
+
         // Grabbing the panel (move, scale or rotate handle) stops the follow: it stays where the user puts it.
         if (IsGrabbed())
         {
@@ -216,10 +222,33 @@ public class Chatbox : MonoBehaviour
     #region Event Handlers
     private void HandleTextFieldSelected(string text)
     {
-        // If the keyboard is already open, do not open a new one.
-        if (m_keyboard != null && m_keyboard.active)
+        Debug.Log($"[Chatbox] Input field selected. keyboard={(m_keyboard != null)} " +
+                  $"status={(m_keyboard != null ? m_keyboard.status.ToString() : "-")} " +
+                  $"active={(m_keyboard != null && m_keyboard.active)} " +
+                  $"hasInputFocus={OVRManager.hasInputFocus}");
+
+        // Pin the panel where it is while typing, so it doesn't jump when the keyboard takes input focus.
+        m_followLeftHand = false;
+
+        if (m_keyboardRoutine != null)
         {
-            return;
+            StopCoroutine(m_keyboardRoutine);
+        }
+        m_keyboardRoutine = StartCoroutine(OpenKeyboardRoutine());
+    }
+
+    // On Quest, Unity can still consider the previous keyboard open after the system keyboard was dismissed,
+    // and Open() then returns that stale instance without showing anything. Close it explicitly, wait a frame,
+    // then open a fresh one. Opening outside the select callback also lets us release the selection safely.
+    private Coroutine m_keyboardRoutine;
+
+    private IEnumerator OpenKeyboardRoutine()
+    {
+        if (m_keyboard != null)
+        {
+            m_keyboard.active = false;
+            m_keyboard = null;
+            yield return null;
         }
 
         m_keyboard = TouchScreenKeyboard.Open(
@@ -230,6 +259,14 @@ public class Chatbox : MonoBehaviour
             secure: false,
             alert: false,
             textPlaceholder: "");
+
+        Debug.Log($"[Chatbox] Keyboard opened. status={m_keyboard?.status} active={m_keyboard?.active}");
+
+        // The field is read-only and PollKeyboard mirrors the text, so selection isn't needed.
+        // Releasing it makes every later click fire onSelect again.
+        yield return null;
+        DeselectInputField();
+        m_keyboardRoutine = null;
     }
 
     private void HandleTextFieldEndEdit(string text)

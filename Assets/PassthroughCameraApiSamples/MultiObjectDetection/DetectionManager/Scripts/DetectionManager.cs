@@ -159,7 +159,13 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 }
             }
 
-            // Don't start Sentis inference if the app is paused or we don't have a camera image yet
+            // Don't start Sentis inference if the app is paused or we don't have a camera image yet.
+            // Also skip while a system overlay (e.g. the virtual keyboard) holds input focus:
+            // camera pose and depth are not reliable then and boxes land far away.
+            if (!OVRManager.hasInputFocus)
+            {
+                return;
+            }
             if (m_isPaused || !m_cameraAccess.IsPlaying)
             {
                 if (m_isPaused)
